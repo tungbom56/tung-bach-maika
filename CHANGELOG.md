@@ -5,8 +5,9 @@
 - Repository độc lập của dự án TÙNG BÁCH MAIKA (không fork, không remote
   tới repo tham khảo, mã gốc tự viết; repo tham khảo chỉ là tài liệu
   giao thức/tính năng). Repository chính thức của chủ dự án:
-  https://github.com/tungbom56/tung-bach-maika (public). Remote
-  `origin` đã gắn tại local nhưng mã **chưa push**; Gate 1 chưa qua.
+  https://github.com/tungbom56/tung-bach-maika (public). Mã đã push
+  lên branch `main` của repo chính thức ngày 2026-12-17; Gate 1 chưa
+  qua.
 - `api.py`: đăng nhập SĐT/email + mật khẩu tới cloud MAIKA, token chỉ giữ
   trong bộ nhớ, tự đăng nhập lại khi 401/hết hạn, timeout + retry kết nối,
   phân loại lỗi rõ (sai credential / không tới được cloud / envelope lạ /

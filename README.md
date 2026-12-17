@@ -11,8 +11,7 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 - Phiên bản hiện tại: `0.2.0-alpha` (Phase 1 — Connectivity)
 - Repository chính thức của chủ dự án:
   https://github.com/tungbom56/tung-bach-maika
-  (public; tại thời điểm cập nhật này mã local **chưa được push** lên
-  GitHub và Gate 1 chưa qua)
+  (public; mã 0.2.0-alpha đã push lên branch `main`, Gate 1 chưa qua)
 
 ## Trạng thái — đọc trước khi cài
 
@@ -41,13 +40,11 @@ integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
 2. Cài thủ công: giải nén ZIP phát hành, sao chép thư mục
    `custom_components/tung_bach_maika/` vào `config/custom_components/`
    của Home Assistant, rồi khởi động lại HA.
-   Hoặc HACS (sau khi mã đã được push lên GitHub): mở **HACS → ⋮ →
-   Custom repositories**, dán
-   `https://github.com/tungbom56/tung-bach-maika`, chọn loại
-   **Integration**, thêm repository, rồi cài **TÙNG BÁCH MAIKA** và khởi
-   động lại Home Assistant. Repository GitHub chính thức đã được tạo
-   nhưng bản local hiện tại **chưa push**, nên trước khi push hãy dùng
-   cách cài thủ công bằng ZIP ở trên.
+   Hoặc HACS Custom Repository (mã đã push lên `main`, khả thi về mặt
+   repo; vẫn alpha, chưa kiểm thử loa thật): mở **HACS → ⋮ → Custom
+   repositories**, dán `https://github.com/tungbom56/tung-bach-maika`,
+   chọn loại **Integration**, thêm repository, rồi cài **TÙNG BÁCH
+   MAIKA** và khởi động lại Home Assistant.
 3. Vào **Cài đặt → Thiết bị & dịch vụ → Thêm tích hợp → TÙNG BÁCH MAIKA**.
 4. Nhập **số điện thoại hoặc email + mật khẩu MAIKA** — đúng định danh
    đang thấy loa trong app MAIKA — ngay trong biểu mẫu của Home
