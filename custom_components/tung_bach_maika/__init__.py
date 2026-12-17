@@ -1,9 +1,10 @@
 """TUNG BACH MAIKA integration for Home Assistant.
 
-Phase 0 alpha scaffold. This module intentionally does not create any
-device or entity and does not simulate speaker state. Real connectivity
-(authentication + device discovery) is Phase 1 and is gated on verifying
-at least one real MAIKA speaker on a real account (Gate 1).
+Phase 1 alpha: connectivity only. Setup logs in to the MAIKA cloud with
+the account stored in the config entry and polls speaker discovery via
+the coordinator. No entity platforms are forwarded yet: Gate 1 (at least
+one real speaker verified on the user's account) has not passed, and no
+speaker state is simulated.
 """
 
 from __future__ import annotations
@@ -13,10 +14,25 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN
+from .api import MaikaClient
+from .const import (
+    CONF_CLIENT_ID,
+    CONF_LOGIN,
+    CONF_PASSWORD,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    PLATFORMS,
+)
+from .coordinator import TungBachMaikaCoordinator
+from .models import mask_login
 
 _LOGGER = logging.getLogger(__name__)
+
+type TungBachMaikaConfigEntry = ConfigEntry[TungBachMaikaCoordinator]
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -25,21 +41,56 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up a config entry.
-
-    No platforms are forwarded in the alpha scaffold because no device
-    connectivity has been verified yet.
-    """
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {}
-    _LOGGER.warning(
-        "TUNG BACH MAIKA alpha scaffold loaded; device connectivity is not "
-        "implemented yet (Phase 1 / Gate 1 pending)"
+async def async_setup_entry(
+    hass: HomeAssistant, entry: TungBachMaikaConfigEntry
+) -> bool:
+    """Set up a config entry: login + first discovery via coordinator."""
+    client = MaikaClient(
+        async_get_clientsession(hass),
+        str(entry.data[CONF_LOGIN]),
+        str(entry.data[CONF_PASSWORD]),
+        str(entry.data[CONF_CLIENT_ID]),
+    )
+    scan_interval = int(
+        entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    )
+    coordinator = TungBachMaikaCoordinator(hass, entry, client, scan_interval)
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryAuthFailed:
+        raise
+    except Exception as err:  # UpdateFailed and friends -> retry setup
+        raise ConfigEntryNotReady(str(err)) from err
+    entry.runtime_data = coordinator
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if PLATFORMS:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _LOGGER.info(
+        "TUNG BACH MAIKA Phase 1 alpha loaded for %s: %s speaker(s) "
+        "discovered, no entities yet (Gate 1 verification build)",
+        mask_login(str(entry.data[CONF_LOGIN])),
+        len(coordinator.store.speakers),
     )
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def _async_options_updated(
+    hass: HomeAssistant, entry: TungBachMaikaConfigEntry
+) -> None:
+    """Reload the entry when options (scan interval) change."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(
+    hass: HomeAssistant, entry: TungBachMaikaConfigEntry
+) -> bool:
     """Unload a config entry."""
-    hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
-    return True
+    unloaded = True
+    if PLATFORMS:
+        unloaded = await hass.config_entries.async_unload_platforms(
+            entry, PLATFORMS
+        )
+    if unloaded:
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+    return unloaded

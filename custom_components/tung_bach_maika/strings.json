@@ -1,1 +1,42 @@
-{"config":{"abort":{"alpha_not_ready":"TÙNG BÁCH MAIKA is in Phase 0 alpha. Authentication and device discovery are not implemented yet, so no account can be added in this build."}}}
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add MAIKA account",
+        "description": "Sign in with the phone number or email and password of the MAIKA account that shows your speaker in the MAIKA app. The password is stored only in this Home Assistant config entry and is never logged.",
+        "data": {
+          "username": "Phone number or email",
+          "password": "MAIKA password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate MAIKA account",
+        "description": "Enter the current MAIKA password for {login}.",
+        "data": {
+          "password": "MAIKA password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "MAIKA rejected this phone/email or password. If the account only uses Google sign-in, set a MAIKA password in the app first.",
+      "cannot_connect": "Cannot reach the MAIKA cloud. Check the internet connection and try again.",
+      "protocol_error": "The MAIKA cloud returned an unrecognized response shape. The protocol may have changed; please report this with diagnostics.",
+      "no_speakers": "Login succeeded but no usable speaker was found, so no entry was created. Check that this is the same phone/email that shows the speaker in the MAIKA app. Diagnosis (redacted): {diagnostics}",
+      "unknown": "Unexpected error. Please check the Home Assistant log."
+    },
+    "abort": {
+      "already_configured": "This MAIKA account is already configured.",
+      "reauth_successful": "Re-authentication successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "TUNG BACH MAIKA options",
+        "data": {
+          "scan_interval": "Discovery poll interval (seconds)"
+        }
+      }
+    }
+  }
+}

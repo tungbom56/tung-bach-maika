@@ -22,9 +22,9 @@ SOFTWARE.
 
 ---
 
-Attribution for reference projects studied during Phase 0 audit (no code
-from these projects is included in this repository at Phase 0; all code
-here is original):
+This is an independent project repository (not a fork). The projects
+below were studied as protocol/feature references only; no code from
+them is included in this repository and all code here is original:
 
 - trankhanhduy2929-beep/loa-maika-home-assistant — MIT License,
   Copyright (c) 2026 trankhanhduy2929-beep.

@@ -1,1 +1,42 @@
-{"config":{"abort":{"alpha_not_ready":"TÙNG BÁCH MAIKA đang ở giai đoạn Phase 0 alpha. Xác thực tài khoản và phát hiện loa chưa được triển khai, nên bản này chưa thêm được tài khoản."}}}
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Thêm tài khoản MAIKA",
+        "description": "Đăng nhập bằng số điện thoại hoặc email và mật khẩu của tài khoản MAIKA đang thấy loa trong app MAIKA. Mật khẩu chỉ lưu trong config entry của Home Assistant này và không bao giờ ghi vào log.",
+        "data": {
+          "username": "Số điện thoại hoặc email",
+          "password": "Mật khẩu MAIKA"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Xác thực lại tài khoản MAIKA",
+        "description": "Nhập mật khẩu MAIKA hiện tại của {login}.",
+        "data": {
+          "password": "Mật khẩu MAIKA"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "MAIKA từ chối số điện thoại/email hoặc mật khẩu này. Nếu tài khoản chỉ đăng nhập bằng Google, hãy đặt mật khẩu MAIKA trong app trước.",
+      "cannot_connect": "Không kết nối được tới cloud MAIKA. Kiểm tra kết nối Internet rồi thử lại.",
+      "protocol_error": "Cloud MAIKA trả về định dạng phản hồi không nhận diện được. Giao thức có thể đã thay đổi; vui lòng báo kèm diagnostics.",
+      "no_speakers": "Đăng nhập thành công nhưng không tìm thấy loa dùng được nên chưa tạo cấu hình. Hãy kiểm tra đây có đúng số điện thoại/email đang thấy loa trong app MAIKA không. Chẩn đoán (đã che thông tin nhạy cảm): {diagnostics}",
+      "unknown": "Lỗi không xác định. Vui lòng kiểm tra log Home Assistant."
+    },
+    "abort": {
+      "already_configured": "Tài khoản MAIKA này đã được cấu hình.",
+      "reauth_successful": "Xác thực lại thành công."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tùy chọn TÙNG BÁCH MAIKA",
+        "data": {
+          "scan_interval": "Chu kỳ quét loa (giây)"
+        }
+      }
+    }
+  }
+}
