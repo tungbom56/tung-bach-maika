@@ -1,11 +1,13 @@
 {
-  "codeowners": [],
+  "codeowners": [
+    "@tungbom56"
+  ],
   "config_flow": true,
-  "documentation": "https://example.invalid/tung-bach-maika",
+  "documentation": "https://github.com/tungbom56/tung-bach-maika",
   "domain": "tung_bach_maika",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://example.invalid/tung-bach-maika/issues",
+  "issue_tracker": "https://github.com/tungbom56/tung-bach-maika/issues",
   "name": "TÙNG BÁCH MAIKA",
   "requirements": [],
   "version": "0.2.0-alpha"
