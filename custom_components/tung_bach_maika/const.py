@@ -9,7 +9,7 @@ project does not use. No credentials or device data are hardcoded.
 """
 
 DOMAIN = "tung_bach_maika"
-VERSION = "0.3.0-alpha"
+VERSION = "0.3.1-alpha"
 
 PLATFORMS: list[str] = [
     "media_player",

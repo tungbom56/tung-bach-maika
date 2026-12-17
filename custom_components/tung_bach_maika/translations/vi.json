@@ -40,11 +40,6 @@
     }
   },
   "entity": {
-    "media_player": {
-      "media_player": {
-        "name": null
-      }
-    },
     "binary_sensor": {
       "online": {
         "name": "Trực tuyến"

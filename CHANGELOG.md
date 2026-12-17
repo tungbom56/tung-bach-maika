@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.1-alpha — Bản vá lỗi setup trên HA thật (Gate 2 chưa kiểm thử)
+
+- **Sự cố 0.3.0-alpha trên HA thật ngày 2026-12-17 23:04**: bản
+  0.3.0-alpha đã cài qua HACS nhưng entry báo “Chưa tải”, không có
+  device/entity. Log HA thật xác minh nguyên nhân:
+  `entity.media_player.media_player.name = null` trong strings.json
+  và translations vi/en khiến bộ nạp bản dịch của HA
+  (`homeassistant/helpers/translation.py`) gọi
+  `string.Formatter().parse(None)` → `TypeError: expected str, got
+  NoneType`, integration không setup được. Entry/backup/cấu hình của
+  người dùng không hỏng; backup trước cập nhật đã có.
+- **Bản vá**: loại bỏ mọi giá trị `null` khỏi strings/translations.
+  Media player là entity chính của device (`_attr_name = None`,
+  `has_entity_name = True`) nên không còn mục dịch tên và không đặt
+  translation key; unique_id giữ nguyên hậu tố `media_player`. Base
+  entity hỗ trợ `key=None`.
+- Test hồi quy mới quét strings/translations: không giá trị null,
+  mọi lá là chuỗi, media_player không translation key. Toàn bộ test
+  offline **PASS 41/41**.
+- Gate 2 vẫn **chưa kiểm thử**: cần cập nhật 0.3.1-alpha qua HACS,
+  khởi động lại HA, xác nhận device/entity xuất hiện rồi thử
+  volume/play/pause trên loa thật.
+
 ## 0.3.0-alpha — Phase 2 Core Integration (Gate 1 PASS, Gate 2 chưa kiểm thử)
 
 - **Gate 1 PASS ngày 2026-12-17** trên loa thật của chủ dự án: 1 loa,

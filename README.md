@@ -8,7 +8,7 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
 - Domain: `tung_bach_maika`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.3.0-alpha` (Phase 2 — Core Integration)
+- Phiên bản hiện tại: `0.3.1-alpha` (Phase 2 — Core Integration, bản vá lỗi setup)
 - Repository chính thức của chủ dự án:
   https://github.com/tungbom56/tung-bach-maika
   (public; mã đã push lên branch `main`)
@@ -28,6 +28,14 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 > giọng đọc/độ nhạy đánh thức/phản hồi khi gọi, number âm lượng, text
 > tên loa/tên khi gọi/địa chỉ, button làm mới/khởi động lại loa. Loa
 > mới xuất hiện sẽ tự có entity, không cần reload.
+>
+> **Bản 0.3.0-alpha đã cài lên HA thật nhưng entry lỗi setup**
+> (“Chưa tải”, không device/entity) do `name: null` của media_player
+> trong file bản dịch làm bộ nạp bản dịch của HA ném TypeError.
+> **0.3.1-alpha là bản vá**: bỏ mọi giá trị null khỏi bản dịch,
+> media_player không còn translation key (tên lấy từ device),
+> unique_id không đổi, kèm test hồi quy. Entry/backup của người dùng
+> không hỏng.
 >
 > **Chưa kiểm thử điều khiển trên loa thật (Gate 2 chưa qua).** Giao
 > thức không có lệnh Stop gốc nên Stop gửi Pause; trường `mute` của
@@ -66,7 +74,7 @@ integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
 5. Kết quả:
    - **PASS Gate 1** (đã đạt 2026-12-17): cấu hình được tạo với tiêu đề
      dạng `MAIKA •••567 (1 loa)` (số loa thật nhận diện được).
-   - **Kiểm chứng Gate 2 (0.3.0-alpha)**: sau cập nhật + khởi động lại,
+   - **Kiểm chứng Gate 2 (0.3.1-alpha)**: sau cập nhật + khởi động lại,
      loa xuất hiện thành device với media_player và các entity; thử
      chỉnh volume, play/pause/next/previous và xác nhận loa phản hồi
      thật, trạng thái trong HA khớp. Chưa thử thì chưa báo PASS.

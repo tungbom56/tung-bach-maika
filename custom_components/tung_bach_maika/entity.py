@@ -54,11 +54,21 @@ class TungBachMaikaEntity(CoordinatorEntity[TungBachMaikaCoordinator]):
     _attr_has_entity_name = True
 
     def __init__(
-        self, coordinator: TungBachMaikaCoordinator, serial: str, key: str
+        self,
+        coordinator: TungBachMaikaCoordinator,
+        serial: str,
+        key: str | None,
+        unique_suffix: str | None = None,
     ) -> None:
         super().__init__(coordinator)
         self._serial = serial
-        self._attr_unique_id = f"{serial}_{key}"
+        # ``key=None`` is for the device's main entity (media_player):
+        # it carries no translation key and takes the device name via
+        # ``_attr_name = None``. A translation ``name: null`` entry must
+        # never be used for this -- HA's translation loader rejects
+        # None values and the whole integration fails to set up
+        # (0.3.0-alpha incident on the real HA, fixed in 0.3.1-alpha).
+        self._attr_unique_id = f"{serial}_{unique_suffix or key}"
         self._attr_translation_key = key
 
     @property

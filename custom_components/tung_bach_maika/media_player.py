@@ -61,7 +61,10 @@ class TungBachMaikaMediaPlayer(TungBachMaikaEntity, MediaPlayerEntity):
     )
 
     def __init__(self, coordinator: Any, serial: str) -> None:
-        super().__init__(coordinator, serial, "media_player")
+        # Main entity of the device: no translation key, name comes
+        # from the device (_attr_name = None above). unique_id keeps
+        # the stable "media_player" suffix.
+        super().__init__(coordinator, serial, None, unique_suffix="media_player")
         self._volume_before_mute: int | None = None
 
     # ------------------------------------------------------------- state
