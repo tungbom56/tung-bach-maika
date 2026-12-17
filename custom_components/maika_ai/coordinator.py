@@ -62,10 +62,24 @@ except ImportError:  # Offline unit tests: minimal stand-ins, never shipped logi
             self.data = await self._async_update_data()  # type: ignore[attr-defined]
 
 
+# How long a just-commanded volume is protected from a stale REST poll.
+# Observed on the real speaker (Gate 2, 2026-12-17): the REST device
+# record kept reporting the old volume (50) after SetVolume, so the
+# 60-second poll overwrote the optimistic 30% back to 50%. Live volume
+# in the protocol research arrives over the push stream, not REST.
+# We therefore hold the commanded value briefly, log the mismatch, and
+# accept the cloud value once the window expires (no permanent fake
+# state: if the cloud never confirms, the cloud wins and we warn).
+PENDING_VOLUME_GRACE_SECONDS = 150.0
+
+
 class SpeakerStore:
     """Speaker state with stale-keeping and new-speaker detection."""
 
-    def __init__(self) -> None:
+    def __init__(self, now_fn: Callable[[], float] = time.monotonic) -> None:
+        self._now = now_fn
+        # serial -> {volume, muted, expires, warned}
+        self._pending_volume: dict[str, dict[str, Any]] = {}
         self.speakers: dict[str, Speaker] = {}
         self.last_result: DiscoveryResult | None = None
         self.last_empty_result: DiscoveryResult | None = None
@@ -112,20 +126,87 @@ class SpeakerStore:
         self.consecutive_empty = 0
         self.stale = False
         new = [s for serial, s in result.speakers.items() if serial not in self.speakers]
-        self.speakers = dict(result.speakers)
+        self.speakers = {
+            serial: self._reconcile_pending(speaker)
+            for serial, speaker in result.speakers.items()
+        }
         if new:
             _LOGGER.info("MAIKA discovery found %s new speaker(s)", len(new))
             for callback in list(self._new_callbacks):
                 callback(new)
         return self.speakers
 
+    def _reconcile_pending(self, speaker: Speaker) -> Speaker:
+        """Hold a just-commanded volume against a stale REST poll.
+
+        Confirmed (poll matches) -> clear. Still in grace and poll
+        differs -> keep commanded value, warn once. Grace expired and
+        poll still differs -> cloud wins, warn that the command was
+        never confirmed by the cloud record.
+        """
+        pending = self._pending_volume.get(speaker.device_id)
+        if pending is None:
+            return speaker
+        from .models import volume_percent
+
+        polled = volume_percent(speaker)
+        if polled == pending["volume"]:
+            del self._pending_volume[speaker.device_id]
+            return speaker
+        if self._now() <= pending["expires"]:
+            if not pending["warned"]:
+                pending["warned"] = True
+                _LOGGER.warning(
+                    "MAIKA cloud record still reports volume %s after "
+                    "SetVolume %s was accepted; holding commanded value "
+                    "briefly while waiting for confirmation",
+                    polled,
+                    pending["volume"],
+                )
+            merged = {
+                **speaker.attributes,
+                "volume": pending["volume"],
+                "_output_muted": pending["muted"],
+                "device_id": speaker.device_id,
+            }
+            return normalize_speaker(merged) or speaker
+        del self._pending_volume[speaker.device_id]
+        _LOGGER.warning(
+            "MAIKA cloud never confirmed SetVolume %s (record reports "
+            "%s); accepting cloud value",
+            pending["volume"],
+            polled,
+        )
+        return speaker
+
+    def pending_volume(self, serial: str) -> dict[str, Any] | None:
+        """Current unconfirmed commanded volume, for diagnostics/tests."""
+        pending = self._pending_volume.get(serial)
+        return dict(pending) if pending else None
+
     def patch(self, serial: str, changes: dict[str, Any]) -> Speaker | None:
         """Apply a confirmed local change (after a command succeeds)."""
         current = self.speakers.get(serial)
         if current is None:
             return None
-        merged = {**current.attributes, **sanitize(changes)}
+        clean = sanitize(changes)
+        merged = {**current.attributes, **clean}
         merged["device_id"] = serial
+        if "volume" in clean:
+            try:
+                volume = max(0, min(100, round(float(clean["volume"]))))
+            except (TypeError, ValueError):
+                volume = None
+            if volume is not None:
+                muted = bool(clean.get("_output_muted", volume == 0))
+                merged["volume"] = volume
+                merged["_output_muted"] = muted
+                self._pending_volume[serial] = {
+                    "volume": volume,
+                    "muted": muted,
+                    "expires": self._now() + PENDING_VOLUME_GRACE_SECONDS,
+                    "warned": False,
+                }
         updated = normalize_speaker(merged) or replace(
             current, attributes=merged
         )
@@ -180,10 +261,27 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         return options
 
     def patch_speaker(self, serial: str, changes: dict[str, Any]) -> None:
-        """Reflect a successful command locally and notify entities."""
+        """Reflect a successful command locally and notify entities.
+
+        A volume change also schedules a verification poll a few
+        seconds later; SpeakerStore holds the commanded value against
+        a stale REST record during the grace window and logs if the
+        cloud never confirms it.
+        """
         if self.store.patch(serial, changes) is not None:
             self.data = self.store.speakers
             self.async_update_listeners()
+            if "volume" in changes and getattr(self, "hass", None) is not None:
+                self.hass.async_create_task(self._async_verify_volume())
+
+    async def _async_verify_volume(self) -> None:
+        import asyncio
+
+        await asyncio.sleep(3)
+        try:
+            await self.async_request_refresh()
+        except Exception:  # verification is best-effort; poll continues
+            _LOGGER.debug("MAIKA volume verification refresh failed", exc_info=True)
 
     async def _async_refresh_voices(self) -> None:
         if self.voices and time.monotonic() - self._voices_fetched_at < 3600:

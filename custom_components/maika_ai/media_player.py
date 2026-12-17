@@ -24,7 +24,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import MaikaAiEntity, setup_speaker_entities
-from .models import media_metadata, playback_status, volume_percent
+from .models import attr_bool, media_metadata, playback_status, volume_percent
+
+import logging
+
+_LOGGER = logging.getLogger(__name__)
 
 _DEFAULT_RESTORE_VOLUME = 30
 
@@ -88,8 +92,20 @@ class MaikaAiMediaPlayer(MaikaAiEntity, MediaPlayerEntity):
 
     @property
     def is_volume_muted(self) -> bool | None:
+        """Output mute only -- never the microphone ``mute`` field.
+
+        The explicit flag set by our own mute/unmute/volume commands
+        wins; otherwise mute is exactly volume 0. (Gate 2 showed the
+        flag and volume disagreeing when a stale poll overwrote the
+        optimistic volume; the store now holds commanded volume.)
+        """
         speaker = self.speaker
-        percent = volume_percent(speaker) if speaker else None
+        if speaker is None:
+            return None
+        explicit = attr_bool(speaker, "_output_muted")
+        if explicit is not None:
+            return explicit
+        percent = volume_percent(speaker)
         return percent == 0 if percent is not None else None
 
     @property
@@ -130,10 +146,15 @@ class MaikaAiMediaPlayer(MaikaAiEntity, MediaPlayerEntity):
         return str(value) if value else None
 
     # ----------------------------------------------------------- commands
-    async def _async_set_volume_percent(self, percent: int) -> None:
+    async def _async_set_volume_percent(
+        self, percent: int, *, muted: bool | None = None
+    ) -> None:
         percent = max(0, min(100, percent))
         await self.coordinator.client.async_set_volume(self._serial, percent)
-        self.coordinator.patch_speaker(self._serial, {"volume": percent})
+        self.coordinator.patch_speaker(
+            self._serial,
+            {"volume": percent, "_output_muted": percent == 0 if muted is None else muted},
+        )
 
     async def async_set_volume_level(self, volume: float) -> None:
         percent = round(max(0.0, min(1.0, volume)) * 100)
@@ -154,15 +175,27 @@ class MaikaAiMediaPlayer(MaikaAiEntity, MediaPlayerEntity):
             current = volume_percent(self.speaker) if self.speaker else None
             if current:
                 self._volume_before_mute = current
-            await self._async_set_volume_percent(0)
+            await self._async_set_volume_percent(0, muted=True)
         else:
             await self._async_set_volume_percent(
-                self._volume_before_mute or _DEFAULT_RESTORE_VOLUME
+                self._volume_before_mute or _DEFAULT_RESTORE_VOLUME, muted=False
             )
 
     async def _async_playback(self, command: str, status: str) -> None:
         await self.coordinator.client.async_playback(self._serial, command)
         speaker = self.speaker
+        current = playback_status(speaker) if speaker else None
+        has_content = bool(self.media_title) or current in ("playing", "paused")
+        if not has_content:
+            # Resume with nothing queued does nothing on the speaker
+            # (verified Gate 2): do not fake a playing state. Real
+            # play/pause verification needs cast/TTS content (Phase 3).
+            _LOGGER.info(
+                "MAIKA %s sent with no queued content; state left as %s",
+                command,
+                current or "idle",
+            )
+            return
         info = dict(speaker.attributes.get("local_media_info") or {}) if speaker else {}
         if not isinstance(info, dict):
             info = {}

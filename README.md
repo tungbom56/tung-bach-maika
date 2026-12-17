@@ -8,7 +8,7 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
 - Domain: `maika_ai`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.4.0-alpha` (Phase 2 — Core Integration; đổi domain)
+- Phiên bản hiện tại: `0.4.1-alpha` (Phase 2 — Core Integration; vá Gate 2)
 - Trước đây: **TÙNG BÁCH MAIKA**, domain `tung_bach_maika`. Từ
   0.4.0-alpha integration đổi tên thành **Maika AI**, domain
   `maika_ai` theo yêu cầu của chủ dự án (2026-12-17). Repository
@@ -87,7 +87,7 @@ nghiệm thu Gate 2.
 5. Kết quả:
    - **PASS Gate 1** (đã đạt 2026-12-17): cấu hình được tạo với tiêu đề
      dạng `MAIKA •••567 (1 loa)` (số loa thật nhận diện được).
-   - **Kiểm chứng Gate 2 (0.4.0-alpha, domain maika_ai)**: sau cập nhật + khởi động lại,
+   - **Kiểm chứng Gate 2 (0.4.1-alpha, domain maika_ai)**: sau cập nhật + khởi động lại,
      loa xuất hiện thành device với media_player và các entity; thử
      chỉnh volume, play/pause/next/previous và xác nhận loa phản hồi
      thật, trạng thái trong HA khớp. Chưa thử thì chưa báo PASS.

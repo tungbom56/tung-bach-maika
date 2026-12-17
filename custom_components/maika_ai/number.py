@@ -51,4 +51,6 @@ class MaikaAiVolumeNumber(MaikaAiEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         percent = max(0, min(100, round(value)))
         await self.coordinator.client.async_set_volume(self._serial, percent)
-        self.coordinator.patch_speaker(self._serial, {"volume": percent})
+        self.coordinator.patch_speaker(
+            self._serial, {"volume": percent, "_output_muted": percent == 0}
+        )

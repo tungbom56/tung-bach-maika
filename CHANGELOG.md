@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.1-alpha — Vá mute/volume sau thử Gate 2 trên HA thật (chưa PASS)
+
+- **Quan sát thật 2026-12-17 23:22** (Maika AI 0.4.0-alpha, loa idle,
+  volume 50%): đặt volume 30% → HA hiện 30%; bấm mute/unmute →
+  volume tụt 0%; đặt lại 30% → hiện 30% nhưng cờ mute vẫn bật; Play
+  khi không có nội dung đang chờ → vẫn idle sau >10 giây; volume
+  hiển thị quay về 50% theo poll. Log `maika_ai` không lỗi.
+- **Nguyên nhân**: `is_volume_muted` suy từ volume (không lấy trường
+  `mute` microphone — phần đó đúng), nhưng volume optimistic bị poll
+  REST 60 giây ghi đè bằng bản ghi cloud cũ (50%): bản ghi REST không
+  phản ánh SetVolume kịp thời, trạng thái live trong giao thức đến
+  qua push stream. Không có refresh xác chứng sau lệnh nên HA không
+  phân biệt được lệnh chưa tới loa với bản ghi cloud chậm. Play còn
+  tự patch trạng thái playing dù không có nội dung.
+- **Bản vá**: store giữ volume vừa lệnh trong cửa sổ xác chứng
+  150 giây trước poll cũ, log cảnh báo đã che khi cloud chưa xác
+  nhận, hết cửa sổ thì chấp nhận giá trị cloud (không giả lập lâu
+  dài); cờ mute âm lượng tường minh tách khỏi microphone; sau lệnh
+  volume có poll xác chứng; Play/Pause không nội dung không patch
+  trạng thái giả — Resume chỉ phát tiếp nội dung đang chờ, kiểm
+  chứng play/pause thật chờ cast/TTS Phase 3.
+- Test hồi quy Gate 2 mới (poll cũ không ghi đè, cloud xác nhận,
+  hết hạn về giá trị thật, mute/unmute nhất quán, mic mute tách
+  riêng). Gate 2 **chưa PASS**: cần cài 0.4.1-alpha và thử lại.
+
 ## 0.4.0-alpha — Đổi domain thành maika_ai, tên hiển thị Maika AI
 
 - Theo yêu cầu của chủ dự án ngày 2026-12-17: integration đổi tên từ
