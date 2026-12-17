@@ -1,4 +1,4 @@
-"""Base entity for TUNG BACH MAIKA speakers (Phase 2).
+"""Base entity for Maika AI speakers (Phase 2).
 
 One Home Assistant device per speaker, keyed by serial. Platforms use
 ``setup_speaker_entities`` so speakers discovered after setup get their
@@ -17,7 +17,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import TungBachMaikaCoordinator
+from .coordinator import MaikaAiCoordinator
 from .models import Speaker, attr_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ _LOGGER = logging.getLogger(__name__)
 
 def setup_speaker_entities(
     entry: ConfigEntry,
-    coordinator: TungBachMaikaCoordinator,
+    coordinator: MaikaAiCoordinator,
     async_add_entities: AddConfigEntryEntitiesCallback,
     factory: Callable[[str], Iterable[Any]],
 ) -> None:
@@ -48,14 +48,14 @@ def setup_speaker_entities(
     entry.async_on_unload(remove)
 
 
-class TungBachMaikaEntity(CoordinatorEntity[TungBachMaikaCoordinator]):
+class MaikaAiEntity(CoordinatorEntity[MaikaAiCoordinator]):
     """Common speaker entity: identity, device info, availability."""
 
     _attr_has_entity_name = True
 
     def __init__(
         self,
-        coordinator: TungBachMaikaCoordinator,
+        coordinator: MaikaAiCoordinator,
         serial: str,
         key: str | None,
         unique_suffix: str | None = None,

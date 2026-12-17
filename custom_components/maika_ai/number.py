@@ -1,4 +1,4 @@
-"""Number entities for TUNG BACH MAIKA speakers (Phase 2): volume."""
+"""Number entities for Maika AI speakers (Phase 2): volume."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 from .models import volume_percent
 
 
@@ -24,11 +24,11 @@ async def async_setup_entry(
         entry,
         coordinator,
         async_add_entities,
-        lambda serial: [TungBachMaikaVolumeNumber(coordinator, serial)],
+        lambda serial: [MaikaAiVolumeNumber(coordinator, serial)],
     )
 
 
-class TungBachMaikaVolumeNumber(TungBachMaikaEntity, NumberEntity):
+class MaikaAiVolumeNumber(MaikaAiEntity, NumberEntity):
     """Speaker volume 0-100%, written via the SetVolume command."""
 
     _attr_entity_category = EntityCategory.CONFIG

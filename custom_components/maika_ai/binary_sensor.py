@@ -1,4 +1,4 @@
-"""Binary sensors for TUNG BACH MAIKA speakers (Phase 2)."""
+"""Binary sensors for Maika AI speakers (Phase 2)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 from .models import Speaker, attr, attr_bool, wifi_connected
 
 
@@ -93,13 +93,13 @@ async def async_setup_entry(
         coordinator,
         async_add_entities,
         lambda serial: [
-            TungBachMaikaBinarySensor(coordinator, serial, description)
+            MaikaAiBinarySensor(coordinator, serial, description)
             for description in DESCRIPTIONS
         ],
     )
 
 
-class TungBachMaikaBinarySensor(TungBachMaikaEntity, BinarySensorEntity):
+class MaikaAiBinarySensor(MaikaAiEntity, BinarySensorEntity):
     """One boolean speaker state; unknown when the cloud omits it."""
 
     entity_description: _Description

@@ -1,4 +1,4 @@
-"""Polling coordinator for TUNG BACH MAIKA (Phase 2).
+"""Polling coordinator for Maika AI (Phase 2).
 
 The state machine (SpeakerStore) is pure Python and unit-tested offline;
 the Home Assistant DataUpdateCoordinator wrapper is a thin shell around it.
@@ -144,7 +144,7 @@ class SpeakerStore:
         }
 
 
-class TungBachMaikaCoordinator(DataUpdateCoordinator):
+class MaikaAiCoordinator(DataUpdateCoordinator):
     """Poll the MAIKA cloud for the account's speakers."""
 
     def __init__(

@@ -18,17 +18,17 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-COMPONENT = REPO / "custom_components" / "tung_bach_maika"
+COMPONENT = REPO / "custom_components" / "maika_ai"
 
 # Load the component as a package without Home Assistant installed.
-_pkg = types.ModuleType("tung_bach_maika")
+_pkg = types.ModuleType("maika_ai")
 _pkg.__path__ = [str(COMPONENT)]
-sys.modules.setdefault("tung_bach_maika", _pkg)
-api = importlib.import_module("tung_bach_maika.api")
-models = importlib.import_module("tung_bach_maika.models")
-coordinator = importlib.import_module("tung_bach_maika.coordinator")
-diagnostics = importlib.import_module("tung_bach_maika.diagnostics")
-config_flow = importlib.import_module("tung_bach_maika.config_flow")
+sys.modules.setdefault("maika_ai", _pkg)
+api = importlib.import_module("maika_ai.api")
+models = importlib.import_module("maika_ai.models")
+coordinator = importlib.import_module("maika_ai.coordinator")
+diagnostics = importlib.import_module("maika_ai.diagnostics")
+config_flow = importlib.import_module("maika_ai.config_flow")
 
 LOGIN_OK = {"data": {"access_token": "fake-token", "id": 42, "expire_time": 86400}}
 SPEAKER_ROW = {

@@ -1,4 +1,4 @@
-"""TUNG BACH MAIKA integration for Home Assistant.
+"""Maika AI integration for Home Assistant.
 
 Phase 2 alpha: core entities and speaker control. Gate 1 passed on the
 user's real speaker on 2026-12-17 (one speaker recognized, online).
@@ -29,12 +29,12 @@ from .const import (
     DOMAIN,
     PLATFORMS,
 )
-from .coordinator import TungBachMaikaCoordinator
+from .coordinator import MaikaAiCoordinator
 from .models import mask_login
 
 _LOGGER = logging.getLogger(__name__)
 
-type TungBachMaikaConfigEntry = ConfigEntry[TungBachMaikaCoordinator]
+type MaikaAiConfigEntry = ConfigEntry[MaikaAiCoordinator]
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -44,7 +44,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: TungBachMaikaConfigEntry
+    hass: HomeAssistant, entry: MaikaAiConfigEntry
 ) -> bool:
     """Set up a config entry: login + first discovery via coordinator."""
     client = MaikaClient(
@@ -57,7 +57,7 @@ async def async_setup_entry(
     scan_interval = int(
         entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     )
-    coordinator = TungBachMaikaCoordinator(hass, entry, client, scan_interval)
+    coordinator = MaikaAiCoordinator(hass, entry, client, scan_interval)
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryAuthFailed:
@@ -69,7 +69,7 @@ async def async_setup_entry(
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _LOGGER.info(
-        "TUNG BACH MAIKA Phase 2 alpha loaded for %s: %s speaker(s) "
+        "Maika AI Phase 2 alpha loaded for %s: %s speaker(s) "
         "discovered, entities forwarded (%s)",
         mask_login(str(entry.data[CONF_LOGIN])),
         len(coordinator.store.speakers),
@@ -79,14 +79,14 @@ async def async_setup_entry(
 
 
 async def _async_options_updated(
-    hass: HomeAssistant, entry: TungBachMaikaConfigEntry
+    hass: HomeAssistant, entry: MaikaAiConfigEntry
 ) -> None:
     """Reload the entry when options (scan interval) change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(
-    hass: HomeAssistant, entry: TungBachMaikaConfigEntry
+    hass: HomeAssistant, entry: MaikaAiConfigEntry
 ) -> bool:
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

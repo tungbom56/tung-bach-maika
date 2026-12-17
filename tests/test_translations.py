@@ -21,7 +21,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-COMPONENT = REPO / "custom_components" / "tung_bach_maika"
+COMPONENT = REPO / "custom_components" / "maika_ai"
 TRANSLATION_FILES = [
     COMPONENT / "strings.json",
     COMPONENT / "translations" / "en.json",

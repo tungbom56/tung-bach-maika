@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0-alpha — Đổi domain thành maika_ai, tên hiển thị Maika AI
+
+- Theo yêu cầu của chủ dự án ngày 2026-12-17: integration đổi tên từ
+  **TÙNG BÁCH MAIKA** (domain `tung_bach_maika`) thành **Maika AI**
+  (domain `maika_ai`). Thư mục đổi thành `custom_components/maika_ai/`,
+  `DOMAIN = "maika_ai"`, manifest/hacs name “Maika AI”, class nội bộ
+  đổi tiền tố `MaikaAi`. Repository GitHub giữ nguyên
+  `tungbom56/tung-bach-maika` và URL documentation/issue_tracker cũ.
+- **Breaking change**: Home Assistant coi đây là integration mới.
+  Người dùng phải gỡ config entry domain cũ, cài lại 0.4.0-alpha,
+  nhập lại tài khoản MAIKA; entity_id đổi theo domain mới (unique_id
+  theo serial vẫn giữ nguyên hậu tố). Device identifiers theo domain
+  mới.
+- Gate 1 PASS (2026-12-17, 1 loa online) đạt được với domain cũ;
+  domain mới **chưa cài/kiểm thử trên HA thật**, Gate 2 vẫn chưa qua.
+
 ## 0.3.1-alpha — Bản vá lỗi setup trên HA thật (Gate 2 chưa kiểm thử)
 
 - **Sự cố 0.3.0-alpha trên HA thật ngày 2026-12-17 23:04**: bản
@@ -54,7 +70,7 @@
 
 ## 0.2.0-alpha — Phase 1 Connectivity (Gate 1 sau đó PASS ngày 2026-12-17)
 
-- Repository độc lập của dự án TÙNG BÁCH MAIKA (không fork, không remote
+- Repository độc lập của dự án Maika AI (không fork, không remote
   tới repo tham khảo, mã gốc tự viết; repo tham khảo chỉ là tài liệu
   giao thức/tính năng). Repository chính thức của chủ dự án:
   https://github.com/tungbom56/tung-bach-maika (public). Mã đã push
@@ -86,7 +102,7 @@
   (`loa-maika-home-assistant`, `maika-direct`), cả hai đều MIT.
 - Lập giả thuyết chẩn đoán lỗi MAIKA Direct V0.4.0 hiển thị 0 loa
   (chưa kiểm chứng trên Home Assistant thật).
-- Dựng khung repository HACS độc lập: `custom_components/tung_bach_maika/`
+- Dựng khung repository HACS độc lập: `custom_components/maika_ai/`
   với manifest, const, `__init__` tối thiểu, config flow dừng an toàn ở
   trạng thái alpha, strings/translations vi+en, services.yaml trống.
 - Chưa có: xác thực tài khoản, phát hiện loa, entity, media player,

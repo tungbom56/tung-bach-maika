@@ -4,11 +4,11 @@
   ],
   "config_flow": true,
   "documentation": "https://github.com/tungbom56/tung-bach-maika",
-  "domain": "tung_bach_maika",
+  "domain": "maika_ai",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/tungbom56/tung-bach-maika/issues",
-  "name": "TÙNG BÁCH MAIKA",
+  "name": "Maika AI",
   "requirements": [],
-  "version": "0.3.1-alpha"
+  "version": "0.4.0-alpha"
 }

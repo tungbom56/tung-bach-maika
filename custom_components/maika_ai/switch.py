@@ -1,4 +1,4 @@
-"""Switches for TUNG BACH MAIKA speakers (Phase 2).
+"""Switches for Maika AI speakers (Phase 2).
 
 Only the physical microphone mute: the speaker ``mute`` field is its
 state and Recording Mute/Unmute is the observed command.
@@ -14,7 +14,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 from .models import attr_bool
 
 
@@ -28,11 +28,11 @@ async def async_setup_entry(
         entry,
         coordinator,
         async_add_entities,
-        lambda serial: [TungBachMaikaMicMuteSwitch(coordinator, serial)],
+        lambda serial: [MaikaAiMicMuteSwitch(coordinator, serial)],
     )
 
 
-class TungBachMaikaMicMuteSwitch(TungBachMaikaEntity, SwitchEntity):
+class MaikaAiMicMuteSwitch(MaikaAiEntity, SwitchEntity):
     """On = microphone muted."""
 
     _attr_entity_category = EntityCategory.CONFIG

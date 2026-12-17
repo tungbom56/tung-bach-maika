@@ -1,4 +1,4 @@
-"""Pure data models and discovery parsing for TUNG BACH MAIKA.
+"""Pure data models and discovery parsing for Maika AI.
 
 No Home Assistant or aiohttp imports here, so this module is unit-testable
 offline. Parsing never silently drops records: every rejected record is

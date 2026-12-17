@@ -1,4 +1,4 @@
-"""Media player for TUNG BACH MAIKA speakers (Phase 2).
+"""Media player for Maika AI speakers (Phase 2).
 
 Control goes through the MAIKA cloud command channel (SetVolume,
 PlaybackController Pause/Resume/Next/Previous). There is no native
@@ -23,7 +23,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 from .models import media_metadata, playback_status, volume_percent
 
 _DEFAULT_RESTORE_VOLUME = 30
@@ -40,11 +40,11 @@ async def async_setup_entry(
         entry,
         coordinator,
         async_add_entities,
-        lambda serial: [TungBachMaikaMediaPlayer(coordinator, serial)],
+        lambda serial: [MaikaAiMediaPlayer(coordinator, serial)],
     )
 
 
-class TungBachMaikaMediaPlayer(TungBachMaikaEntity, MediaPlayerEntity):
+class MaikaAiMediaPlayer(MaikaAiEntity, MediaPlayerEntity):
     """A MAIKA speaker as a media player."""
 
     _attr_device_class = MediaPlayerDeviceClass.SPEAKER

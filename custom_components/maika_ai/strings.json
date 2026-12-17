@@ -32,7 +32,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "TUNG BACH MAIKA options",
+        "title": "Maika AI options",
         "data": {
           "scan_interval": "Discovery poll interval (seconds)"
         }

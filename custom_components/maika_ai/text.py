@@ -1,4 +1,4 @@
-"""Text entities for writable TUNG BACH MAIKA speaker fields (Phase 2)."""
+"""Text entities for writable Maika AI speaker fields (Phase 2)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 from .models import attr_text
 
 
@@ -56,13 +56,13 @@ async def async_setup_entry(
         coordinator,
         async_add_entities,
         lambda serial: [
-            TungBachMaikaText(coordinator, serial, description)
+            MaikaAiText(coordinator, serial, description)
             for description in DESCRIPTIONS
         ],
     )
 
 
-class TungBachMaikaText(TungBachMaikaEntity, TextEntity):
+class MaikaAiText(MaikaAiEntity, TextEntity):
     """One writable speaker text field (allowlisted REST PUT)."""
 
     entity_description: _Description

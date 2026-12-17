@@ -1,4 +1,4 @@
-"""Sensors for TUNG BACH MAIKA speakers (Phase 2).
+"""Sensors for Maika AI speakers (Phase 2).
 
 Read-only values straight from the real speaker record. A field the
 cloud does not provide stays unknown; nothing is fabricated. The full
@@ -23,7 +23,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 from .models import (
     Speaker,
     attr,
@@ -154,13 +154,13 @@ async def async_setup_entry(
         coordinator,
         async_add_entities,
         lambda serial: [
-            TungBachMaikaSensor(coordinator, serial, description)
+            MaikaAiSensor(coordinator, serial, description)
             for description in DESCRIPTIONS
         ],
     )
 
 
-class TungBachMaikaSensor(TungBachMaikaEntity, SensorEntity):
+class MaikaAiSensor(MaikaAiEntity, SensorEntity):
     """One read-only speaker value."""
 
     entity_description: _Description

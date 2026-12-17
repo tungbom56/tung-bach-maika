@@ -1,4 +1,4 @@
-"""Buttons for TUNG BACH MAIKA speakers (Phase 2): refresh, restart."""
+"""Buttons for Maika AI speakers (Phase 2): refresh, restart."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 
 
 async def async_setup_entry(
@@ -24,13 +24,13 @@ async def async_setup_entry(
         coordinator,
         async_add_entities,
         lambda serial: [
-            TungBachMaikaRefreshButton(coordinator, serial),
-            TungBachMaikaRestartButton(coordinator, serial),
+            MaikaAiRefreshButton(coordinator, serial),
+            MaikaAiRestartButton(coordinator, serial),
         ],
     )
 
 
-class TungBachMaikaRefreshButton(TungBachMaikaEntity, ButtonEntity):
+class MaikaAiRefreshButton(MaikaAiEntity, ButtonEntity):
     """Re-poll the account's speakers from the MAIKA cloud."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -43,7 +43,7 @@ class TungBachMaikaRefreshButton(TungBachMaikaEntity, ButtonEntity):
         await self.coordinator.async_request_refresh()
 
 
-class TungBachMaikaRestartButton(TungBachMaikaEntity, ButtonEntity):
+class MaikaAiRestartButton(MaikaAiEntity, ButtonEntity):
     """Restart the speaker via the observed Reboot command.
 
     Never pressed automatically; only on explicit user action.

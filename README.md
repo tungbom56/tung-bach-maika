@@ -1,4 +1,4 @@
-# TÙNG BÁCH MAIKA
+# Maika AI
 
 Custom integration **độc lập** cho loa thông minh MAIKA trên Home
 Assistant, phục vụ hệ thống TÙNG BÁCH HOME. Đây là repository riêng của
@@ -6,9 +6,13 @@ dự án, mã gốc tự viết — không phải bản fork và không chép m�
 khác. Hai repository cộng đồng chỉ được nghiên cứu ở mức tài liệu/giao
 thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
-- Domain: `tung_bach_maika`
+- Domain: `maika_ai`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.3.1-alpha` (Phase 2 — Core Integration, bản vá lỗi setup)
+- Phiên bản hiện tại: `0.4.0-alpha` (Phase 2 — Core Integration; đổi domain)
+- Trước đây: **TÙNG BÁCH MAIKA**, domain `tung_bach_maika`. Từ
+  0.4.0-alpha integration đổi tên thành **Maika AI**, domain
+  `maika_ai` theo yêu cầu của chủ dự án (2026-12-17). Repository
+  GitHub giữ nguyên `tungbom56/tung-bach-maika`.
 - Repository chính thức của chủ dự án:
   https://github.com/tungbom56/tung-bach-maika
   (public; mã đã push lên branch `main`)
@@ -37,14 +41,20 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 > unique_id không đổi, kèm test hồi quy. Entry/backup của người dùng
 > không hỏng.
 >
+> **0.4.0-alpha đổi domain `tung_bach_maika` → `maika_ai`** (tên hiển
+> thị Maika AI). Đây là integration mới trong mắt Home Assistant:
+> phải **gỡ config entry cũ, cài lại, nhập lại tài khoản MAIKA**;
+> entity_id sẽ đổi theo domain mới. Gate 1 PASS ở trên đạt được với
+> domain cũ; domain mới chưa cài/kiểm thử trên HA thật.
+>
 > **Chưa kiểm thử điều khiển trên loa thật (Gate 2 chưa qua).** Giao
 > thức không có lệnh Stop gốc nên Stop gửi Pause; trường `mute` của
 > loa là tắt microphone vật lý, còn mute âm lượng được thực hiện bằng
 > volume 0 + khôi phục mức cũ. Chưa có cast/TTS/voice-to-Assist/sidebar
 > (Phase 3–4).
 
-Không dùng bản alpha này để thay thế integration đang chạy. Không xóa
-integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
+Không dùng bản alpha này để thay thế integration đang chạy khi chưa
+nghiệm thu Gate 2.
 
 ## Nguyên tắc
 
@@ -58,15 +68,18 @@ integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
 ## Cài đặt / cập nhật (alpha, kiểm chứng Gate 2)
 
 1. **Backup Home Assistant đầy đủ trước** (Cài đặt → Hệ thống → Backup),
-   kể cả khi đã có bản backup gần đây.
+   kể cả khi đã có bản backup gần đây. Nếu đang chạy bản domain cũ
+   `tung_bach_maika` (≤0.3.1-alpha): **xóa config entry cũ** trong
+   Cài đặt → Thiết bị & dịch vụ trước khi cài bản này, vì domain đã
+   đổi thành `maika_ai` và entry cũ không tự chuyển sang được.
 2. Cài thủ công: giải nén ZIP phát hành, sao chép thư mục
-   `custom_components/tung_bach_maika/` vào `config/custom_components/`
+   `custom_components/maika_ai/` vào `config/custom_components/`
    của Home Assistant, rồi khởi động lại HA.
    Hoặc HACS Custom Repository: mở **HACS → ⋮ → Custom repositories**,
    dán `https://github.com/tungbom56/tung-bach-maika`, chọn loại
-   **Integration**, thêm repository, rồi cài/cập nhật **TÙNG BÁCH
-   MAIKA** và khởi động lại Home Assistant.
-3. Vào **Cài đặt → Thiết bị & dịch vụ → Thêm tích hợp → TÙNG BÁCH MAIKA**.
+   **Integration**, thêm repository, rồi cài/cập nhật **Maika AI**
+   và khởi động lại Home Assistant.
+3. Vào **Cài đặt → Thiết bị & dịch vụ → Thêm tích hợp → Maika AI**.
 4. Nhập **số điện thoại hoặc email + mật khẩu MAIKA** — đúng định danh
    đang thấy loa trong app MAIKA — ngay trong biểu mẫu của Home
    Assistant. **Không gửi mật khẩu qua chat.** Nếu tài khoản chỉ đăng
@@ -74,7 +87,7 @@ integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
 5. Kết quả:
    - **PASS Gate 1** (đã đạt 2026-12-17): cấu hình được tạo với tiêu đề
      dạng `MAIKA •••567 (1 loa)` (số loa thật nhận diện được).
-   - **Kiểm chứng Gate 2 (0.3.1-alpha)**: sau cập nhật + khởi động lại,
+   - **Kiểm chứng Gate 2 (0.4.0-alpha, domain maika_ai)**: sau cập nhật + khởi động lại,
      loa xuất hiện thành device với media_player và các entity; thử
      chỉnh volume, play/pause/next/previous và xác nhận loa phản hồi
      thật, trạng thái trong HA khớp. Chưa thử thì chưa báo PASS.

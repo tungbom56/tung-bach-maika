@@ -1,4 +1,4 @@
-"""Phase 0 scaffold tests for TUNG BACH MAIKA.
+"""Phase 0 scaffold tests for Maika AI.
 
 Stdlib-only: these tests must run without Home Assistant installed.
 They verify packaging invariants, not device behaviour.
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-COMPONENT = REPO / "custom_components" / "tung_bach_maika"
+COMPONENT = REPO / "custom_components" / "maika_ai"
 
 
 def load_json(path: Path) -> dict:
@@ -33,13 +33,13 @@ def key_paths(node: object, prefix: str = "") -> set[str]:
 class ScaffoldTest(unittest.TestCase):
     def test_manifest_matches_domain_and_version(self) -> None:
         manifest = load_json(COMPONENT / "manifest.json")
-        self.assertEqual(manifest["domain"], "tung_bach_maika")
-        self.assertEqual(manifest["version"], "0.3.1-alpha")
+        self.assertEqual(manifest["domain"], "maika_ai")
+        self.assertEqual(manifest["version"], "0.4.0-alpha")
         self.assertTrue(manifest["config_flow"])
 
     def test_hacs_name(self) -> None:
         hacs = load_json(REPO / "hacs.json")
-        self.assertEqual(hacs["name"], "TÙNG BÁCH MAIKA")
+        self.assertEqual(hacs["name"], "Maika AI")
 
     def test_translation_key_parity(self) -> None:
         strings = key_paths(load_json(COMPONENT / "strings.json"))
@@ -51,13 +51,13 @@ class ScaffoldTest(unittest.TestCase):
 
     def test_const_loads_without_home_assistant(self) -> None:
         spec = importlib.util.spec_from_file_location(
-            "tung_bach_maika_const", COMPONENT / "const.py"
+            "maika_ai_const", COMPONENT / "const.py"
         )
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        self.assertEqual(module.DOMAIN, "tung_bach_maika")
-        self.assertEqual(module.VERSION, "0.3.1-alpha")
+        self.assertEqual(module.DOMAIN, "maika_ai")
+        self.assertEqual(module.VERSION, "0.4.0-alpha")
         self.assertEqual(
             module.PLATFORMS,
             ["media_player", "binary_sensor", "sensor", "switch",

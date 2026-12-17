@@ -1,4 +1,4 @@
-"""Constants for the TUNG BACH MAIKA integration.
+"""Constants for the Maika AI integration.
 
 Phase 2 (alpha): core entities and speaker control after Gate 1 passed
 on the user's real speaker (2026-12-17). Protocol constants below were
@@ -8,8 +8,8 @@ protocol, not any author's licence/activation server, which this
 project does not use. No credentials or device data are hardcoded.
 """
 
-DOMAIN = "tung_bach_maika"
-VERSION = "0.3.1-alpha"
+DOMAIN = "maika_ai"
+VERSION = "0.4.0-alpha"
 
 PLATFORMS: list[str] = [
     "media_player",

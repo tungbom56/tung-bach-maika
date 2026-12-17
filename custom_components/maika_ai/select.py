@@ -1,4 +1,4 @@
-"""Selects for writable TUNG BACH MAIKA speaker settings (Phase 2).
+"""Selects for writable Maika AI speaker settings (Phase 2).
 
 Writes go through the allowlisted REST PUT; the TTS voice options come
 from the account's real voice list (coordinator cache), never invented.
@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import WAKEWORD_RESPONSE_OPTIONS, WAKEWORD_SENSITIVITY_OPTIONS
-from .entity import TungBachMaikaEntity, setup_speaker_entities
+from .entity import MaikaAiEntity, setup_speaker_entities
 from .models import Speaker, attr_text, voice_code
 
 
@@ -65,13 +65,13 @@ async def async_setup_entry(
         coordinator,
         async_add_entities,
         lambda serial: [
-            TungBachMaikaSelect(coordinator, serial, description)
+            MaikaAiSelect(coordinator, serial, description)
             for description in DESCRIPTIONS
         ],
     )
 
 
-class TungBachMaikaSelect(TungBachMaikaEntity, SelectEntity):
+class MaikaAiSelect(MaikaAiEntity, SelectEntity):
     """One writable speaker setting with fixed/real options."""
 
     entity_description: _Description

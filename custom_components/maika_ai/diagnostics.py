@@ -1,4 +1,4 @@
-"""Diagnostics for TUNG BACH MAIKA (Phase 2).
+"""Diagnostics for Maika AI (Phase 2).
 
 Everything returned here is redacted: the login is masked, the password
 and token are never included, speaker serials are masked, and Wi-Fi SSIDs

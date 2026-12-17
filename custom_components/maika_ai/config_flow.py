@@ -1,4 +1,4 @@
-"""Config flow for TUNG BACH MAIKA (Phase 1).
+"""Config flow for Maika AI (Phase 1).
 
 The flow verifies login -> token -> discovery before creating an entry.
 If discovery yields zero usable speakers the entry is NOT created: the
@@ -62,8 +62,8 @@ def discovery_error_placeholders(result: DiscoveryResult) -> dict[str, str]:
 
 if _HAS_HA:
 
-    class TungBachMaikaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-        """Handle a config flow for TUNG BACH MAIKA."""
+    class MaikaAiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+        """Handle a config flow for Maika AI."""
 
         VERSION = 1
 
@@ -75,7 +75,7 @@ if _HAS_HA:
         def async_get_options_flow(
             config_entry: config_entries.ConfigEntry,
         ) -> config_entries.OptionsFlow:
-            return TungBachMaikaOptionsFlow()
+            return MaikaAiOptionsFlow()
 
         async def _async_validate(
             self, login: str, password: str, client_id: str
@@ -192,7 +192,7 @@ if _HAS_HA:
                 },
             )
 
-    class TungBachMaikaOptionsFlow(config_entries.OptionsFlow):
+    class MaikaAiOptionsFlow(config_entries.OptionsFlow):
         """Options: discovery poll interval."""
 
         async def async_step_init(

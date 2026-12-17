@@ -32,7 +32,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Tùy chọn TÙNG BÁCH MAIKA",
+        "title": "Tùy chọn Maika AI",
         "data": {
           "scan_interval": "Chu kỳ quét loa (giây)"
         }
