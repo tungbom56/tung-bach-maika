@@ -29,14 +29,50 @@ _ALIASES = {
     "ssid": "wifi_ssid",
     "roomName": "room",
     "modelName": "model",
+    "currentPlayback": "current_playback",
+    "latestPlaylist": "latest_playlist",
+    "localMediaInfo": "local_media_info",
+    "ttsVoice": "tts_voice",
+    "wakeWordSensitivityLevel": "wakeword_sensitivity_level",
+    "wakeWordResponseType": "wakeword_response_type",
+    "availableToCall": "available_to_call",
+    "isFavorite": "is_favorite",
+    "firmwareUpdateStatus": "firmware_update_status",
+    "warrantyExpireDate": "warranty_expire_date",
+    "activatedAt": "activated_at",
+    "defaultLanguage": "default_language",
 }
 
-_SENSITIVE_KEYS = frozenset(
-    {"password", "token", "access_token", "refresh_token", "otp", "secret"}
-)
+# Any key whose name contains one of these fragments is dropped from
+# speaker attributes entirely (never stored, logged or diagnosed). The
+# real speaker record carries e.g. ``sip_password``/``sip_auth_user``;
+# those must not survive normalization.
+_SENSITIVE_FRAGMENTS = ("password", "token", "secret", "otp", "auth", "credential")
 
 _LIST_KEYS = ("data", "devices", "items", "list", "results")
-_ACCEPTED_TYPES = frozenset({"speaker", "maika"})
+# Real-speaker type observed at Gate 1 (2026-12-17): "smart speaker".
+_ACCEPTED_TYPES = frozenset(
+    {"speaker", "maika", "smart speaker", "smart_speaker", "smart-speaker"}
+)
+
+
+def is_sensitive_key(key: Any) -> bool:
+    """True when a field name looks like a credential/secret carrier."""
+    name = str(key).strip().lower()
+    return any(fragment in name for fragment in _SENSITIVE_FRAGMENTS)
+
+
+def sanitize(value: Any) -> Any:
+    """Recursively drop sensitive keys from dicts/lists."""
+    if isinstance(value, dict):
+        return {
+            str(k): sanitize(v)
+            for k, v in value.items()
+            if not is_sensitive_key(k)
+        }
+    if isinstance(value, list):
+        return [sanitize(item) for item in value]
+    return value
 
 
 def is_email(identifier: str) -> bool:
@@ -134,9 +170,9 @@ def normalize_speaker(record: dict[str, Any]) -> Speaker | None:
     out: dict[str, Any] = {}
     for key, value in record.items():
         name = _ALIASES.get(str(key), str(key))
-        if name.lower() in _SENSITIVE_KEYS:
+        if is_sensitive_key(name):
             continue
-        out[name] = value
+        out[name] = sanitize(value)
     serial = str(out.get("device_id") or "").strip()
     if not serial:
         return None
@@ -291,3 +327,178 @@ def parse_rows(
             result.rejected["duplicate_serial"] += 1
             continue
         result.speakers[speaker.device_id] = speaker
+
+
+# ---------------------------------------------------------- field helpers
+# Pure extraction helpers over a speaker's (sanitized) attributes, shared
+# by every entity platform and unit-tested offline. Every helper returns
+# None when the cloud did not provide the value -- never a fabricated
+# default.
+
+def attr(speaker: Speaker, key: str) -> Any:
+    """Raw attribute value or None."""
+    return speaker.attributes.get(key)
+
+
+def attr_bool(speaker: Speaker, key: str) -> bool | None:
+    value = speaker.attributes.get(key)
+    return _to_bool(value) if value is not None else None
+
+
+def attr_text(speaker: Speaker, key: str) -> str | None:
+    value = speaker.attributes.get(key)
+    if value in (None, "") or isinstance(value, (dict, list)):
+        return None
+    return str(value)
+
+
+def volume_percent(speaker: Speaker) -> int | None:
+    """Speaker volume as 0-100 percent, or None when unknown."""
+    value = speaker.attributes.get("volume")
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return max(0, min(100, round(number)))
+
+
+def _wifi_entries(speaker: Speaker) -> list[dict[str, Any]]:
+    wifi = speaker.attributes.get("wifi")
+    if isinstance(wifi, dict):
+        return [wifi]
+    if isinstance(wifi, list):
+        return [entry for entry in wifi if isinstance(entry, dict)]
+    return []
+
+
+def _selected_wifi(speaker: Speaker) -> dict[str, Any] | None:
+    entries = _wifi_entries(speaker)
+    for entry in entries:
+        if _to_bool(entry.get("connected")) is True:
+            return entry
+    return entries[0] if entries else None
+
+
+def wifi_ssid(speaker: Speaker) -> str | None:
+    if speaker.wifi_ssid:
+        return speaker.wifi_ssid
+    entry = _selected_wifi(speaker)
+    if entry:
+        for key in ("ssid", "name", "wifi_ssid"):
+            if entry.get(key):
+                return str(entry[key])
+    return None
+
+
+def wifi_connected(speaker: Speaker) -> bool | None:
+    values = [
+        _to_bool(entry.get("connected"))
+        for entry in _wifi_entries(speaker)
+        if "connected" in entry
+    ]
+    if any(value is True for value in values):
+        return True
+    if any(value is False for value in values):
+        return False
+    return None
+
+
+def wifi_signal(speaker: Speaker) -> float | None:
+    """Signal strength only when the wifi record really carries one."""
+    entry = _selected_wifi(speaker)
+    if not entry:
+        return None
+    for key in ("rssi", "signal", "signal_strength", "strength", "level"):
+        try:
+            return float(entry[key])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return None
+
+
+def voice_code(speaker: Speaker) -> str | None:
+    """Current TTS voice code (tts_voice may be a dict or a plain code)."""
+    value = speaker.attributes.get("tts_voice")
+    if isinstance(value, dict):
+        for key in ("code", "id", "name"):
+            if value.get(key):
+                return str(value[key])
+        return None
+    return str(value) if value not in (None, "") else None
+
+
+def _playback_dict(speaker: Speaker) -> dict[str, Any]:
+    for key in ("local_media_info", "current_playback"):
+        value = speaker.attributes.get(key)
+        if isinstance(value, dict) and value:
+            return value
+    return {}
+
+
+_PLAYING_WORDS = {"play", "playing", "start", "started", "resume", "resumed"}
+_PAUSED_WORDS = {"pause", "paused", "stop", "stopped"}
+
+
+def playback_status(speaker: Speaker) -> str | None:
+    """Normalized playback word: playing/paused/idle/... or None.
+
+    The top-level numeric ``status`` field is device-active state, not
+    playback, so it is deliberately not used here.
+    """
+    info = _playback_dict(speaker)
+    raw = None
+    for key in ("status", "state", "playback_status", "playbackStatus"):
+        if info.get(key) not in (None, ""):
+            raw = str(info[key]).strip().lower()
+            break
+    if raw is None:
+        playing = _to_bool(info.get("playing")) if "playing" in info else None
+        if playing is True:
+            return "playing"
+        if playing is False:
+            return "paused"
+        return None
+    if raw in _PLAYING_WORDS:
+        return "playing"
+    if raw in _PAUSED_WORDS:
+        return "paused"
+    return raw
+
+
+def media_metadata(speaker: Speaker) -> dict[str, Any]:
+    """Title/artist/album/source/duration/position when really present."""
+    info = _playback_dict(speaker)
+    nested: dict[str, Any] = {}
+    payload = info.get("payload")
+    if isinstance(payload, dict):
+        attrs = payload.get("playbackAttributes")
+        if isinstance(attrs, dict):
+            nested = attrs
+    merged = {**nested, **info}
+
+    def _first(*keys: str) -> Any:
+        for key in keys:
+            if merged.get(key) not in (None, ""):
+                return merged[key]
+        return None
+
+    def _seconds(*keys: str) -> int | None:
+        value = _first(*keys)
+        try:
+            number = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+        # Millisecond fields are named as such; plain fields are seconds.
+        return round(number / 1000) if number > 100_000 else round(number)
+
+    return {
+        "title": _first("title", "name", "song_name", "track_name"),
+        "artist": _first("artist", "artist_name", "singer"),
+        "album": _first("album", "album_name"),
+        "source": _first("source", "app_name", "provider"),
+        "duration": _seconds("duration", "duration_ms", "length"),
+        "position": _seconds(
+            "position", "position_ms", "offset", "offsetInMilliseconds"
+        ),
+        "image_url": _first("image_url", "cover", "thumbnail", "avatar"),
+    }

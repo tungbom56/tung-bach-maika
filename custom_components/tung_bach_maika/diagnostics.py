@@ -1,4 +1,4 @@
-"""Diagnostics for TUNG BACH MAIKA (Phase 1).
+"""Diagnostics for TUNG BACH MAIKA (Phase 2).
 
 Everything returned here is redacted: the login is masked, the password
 and token are never included, speaker serials are masked, and Wi-Fi SSIDs
@@ -27,7 +27,7 @@ def build_diagnostics(
 ) -> dict[str, Any]:
     """Build the redacted diagnostics payload (pure, unit-testable)."""
     payload: dict[str, Any] = {
-        "integration": {"domain": DOMAIN, "version": VERSION, "phase": 1},
+        "integration": {"domain": DOMAIN, "version": VERSION, "phase": 2},
         "entry": {
             "login": mask_login(str(entry_data.get(CONF_LOGIN, ""))),
             "password": "**REDACTED**",

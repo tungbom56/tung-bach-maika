@@ -34,7 +34,7 @@ class ScaffoldTest(unittest.TestCase):
     def test_manifest_matches_domain_and_version(self) -> None:
         manifest = load_json(COMPONENT / "manifest.json")
         self.assertEqual(manifest["domain"], "tung_bach_maika")
-        self.assertEqual(manifest["version"], "0.2.0-alpha")
+        self.assertEqual(manifest["version"], "0.3.0-alpha")
         self.assertTrue(manifest["config_flow"])
 
     def test_hacs_name(self) -> None:
@@ -57,8 +57,12 @@ class ScaffoldTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(module.DOMAIN, "tung_bach_maika")
-        self.assertEqual(module.VERSION, "0.2.0-alpha")
-        self.assertEqual(module.PLATFORMS, [])
+        self.assertEqual(module.VERSION, "0.3.0-alpha")
+        self.assertEqual(
+            module.PLATFORMS,
+            ["media_player", "binary_sensor", "sensor", "switch",
+             "select", "number", "text", "button"],
+        )
 
     def test_services_declares_nothing_without_handler(self) -> None:
         text = (COMPONENT / "services.yaml").read_text(encoding="utf-8")

@@ -1,10 +1,11 @@
 """TUNG BACH MAIKA integration for Home Assistant.
 
-Phase 1 alpha: connectivity only. Setup logs in to the MAIKA cloud with
-the account stored in the config entry and polls speaker discovery via
-the coordinator. No entity platforms are forwarded yet: Gate 1 (at least
-one real speaker verified on the user's account) has not passed, and no
-speaker state is simulated.
+Phase 2 alpha: core entities and speaker control. Gate 1 passed on the
+user's real speaker on 2026-12-17 (one speaker recognized, online).
+Setup logs in to the MAIKA cloud, polls discovery via the coordinator
+and forwards the entity platforms; speakers discovered later get
+entities via the coordinator callback. No speaker state is simulated;
+Gate 2 (real-speaker control) is still to be verified.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from .const import (
     CONF_LOGIN,
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
+    CONF_SESSION_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     PLATFORMS,
@@ -50,6 +52,7 @@ async def async_setup_entry(
         str(entry.data[CONF_LOGIN]),
         str(entry.data[CONF_PASSWORD]),
         str(entry.data[CONF_CLIENT_ID]),
+        session_id=str(entry.data.get(CONF_SESSION_ID) or entry.data[CONF_CLIENT_ID]),
     )
     scan_interval = int(
         entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
@@ -64,13 +67,13 @@ async def async_setup_entry(
     entry.runtime_data = coordinator
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
-    if PLATFORMS:
-        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _LOGGER.info(
-        "TUNG BACH MAIKA Phase 1 alpha loaded for %s: %s speaker(s) "
-        "discovered, no entities yet (Gate 1 verification build)",
+        "TUNG BACH MAIKA Phase 2 alpha loaded for %s: %s speaker(s) "
+        "discovered, entities forwarded (%s)",
         mask_login(str(entry.data[CONF_LOGIN])),
         len(coordinator.store.speakers),
+        ", ".join(PLATFORMS),
     )
     return True
 
@@ -86,11 +89,7 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: TungBachMaikaConfigEntry
 ) -> bool:
     """Unload a config entry."""
-    unloaded = True
-    if PLATFORMS:
-        unloaded = await hass.config_entries.async_unload_platforms(
-            entry, PLATFORMS
-        )
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     return unloaded

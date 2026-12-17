@@ -38,5 +38,127 @@
         }
       }
     }
+  },
+  "entity": {
+    "media_player": {
+      "media_player": {
+        "name": null
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "wifi_connected": {
+        "name": "Wi-Fi connected"
+      },
+      "available_to_call": {
+        "name": "Available to call"
+      },
+      "favorite": {
+        "name": "Favorite"
+      },
+      "device_active": {
+        "name": "Device active"
+      },
+      "warranty_active": {
+        "name": "Warranty active"
+      }
+    },
+    "sensor": {
+      "volume": {
+        "name": "Volume"
+      },
+      "playback_status": {
+        "name": "Playback status"
+      },
+      "media_title": {
+        "name": "Now playing"
+      },
+      "media_artist": {
+        "name": "Artist"
+      },
+      "media_source": {
+        "name": "Playback source"
+      },
+      "firmware_version": {
+        "name": "Firmware version"
+      },
+      "firmware_update_status": {
+        "name": "Firmware update status"
+      },
+      "wifi_ssid": {
+        "name": "Wi-Fi SSID"
+      },
+      "wifi_signal": {
+        "name": "Wi-Fi signal"
+      },
+      "model": {
+        "name": "Model"
+      },
+      "room": {
+        "name": "Room"
+      },
+      "default_language": {
+        "name": "Language"
+      },
+      "activated_at": {
+        "name": "Activated"
+      },
+      "warranty_expire_date": {
+        "name": "Warranty expires"
+      }
+    },
+    "switch": {
+      "microphone_mute": {
+        "name": "Microphone mute"
+      }
+    },
+    "select": {
+      "tts_voice": {
+        "name": "Voice",
+        "state": {}
+      },
+      "wakeword_sensitivity": {
+        "name": "Wake sensitivity",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "wakeword_response": {
+        "name": "Wake response",
+        "state": {
+          "wakeword_response_default": "Default",
+          "wakeword_response_ringtone": "Ringtone",
+          "wakeword_response_silent": "Silent"
+        }
+      }
+    },
+    "number": {
+      "volume_level": {
+        "name": "Volume level"
+      }
+    },
+    "text": {
+      "speaker_name": {
+        "name": "Speaker name"
+      },
+      "calling_name": {
+        "name": "Calling name"
+      },
+      "address": {
+        "name": "Address"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh"
+      },
+      "restart": {
+        "name": "Restart speaker"
+      }
+    }
   }
 }

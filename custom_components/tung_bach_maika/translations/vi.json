@@ -38,5 +38,127 @@
         }
       }
     }
+  },
+  "entity": {
+    "media_player": {
+      "media_player": {
+        "name": null
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Trực tuyến"
+      },
+      "wifi_connected": {
+        "name": "Wi-Fi đã kết nối"
+      },
+      "available_to_call": {
+        "name": "Sẵn sàng cuộc gọi"
+      },
+      "favorite": {
+        "name": "Yêu thích"
+      },
+      "device_active": {
+        "name": "Thiết bị đang hoạt động"
+      },
+      "warranty_active": {
+        "name": "Bảo hành còn hạn"
+      }
+    },
+    "sensor": {
+      "volume": {
+        "name": "Âm lượng"
+      },
+      "playback_status": {
+        "name": "Trạng thái phát"
+      },
+      "media_title": {
+        "name": "Bài đang phát"
+      },
+      "media_artist": {
+        "name": "Nghệ sĩ"
+      },
+      "media_source": {
+        "name": "Nguồn phát"
+      },
+      "firmware_version": {
+        "name": "Phiên bản firmware"
+      },
+      "firmware_update_status": {
+        "name": "Trạng thái cập nhật firmware"
+      },
+      "wifi_ssid": {
+        "name": "Wi-Fi SSID"
+      },
+      "wifi_signal": {
+        "name": "Cường độ Wi-Fi"
+      },
+      "model": {
+        "name": "Model"
+      },
+      "room": {
+        "name": "Phòng"
+      },
+      "default_language": {
+        "name": "Ngôn ngữ"
+      },
+      "activated_at": {
+        "name": "Ngày kích hoạt"
+      },
+      "warranty_expire_date": {
+        "name": "Hết hạn bảo hành"
+      }
+    },
+    "switch": {
+      "microphone_mute": {
+        "name": "Tắt microphone"
+      }
+    },
+    "select": {
+      "tts_voice": {
+        "name": "Giọng đọc",
+        "state": {}
+      },
+      "wakeword_sensitivity": {
+        "name": "Độ nhạy đánh thức",
+        "state": {
+          "low": "Thấp",
+          "medium": "Trung bình",
+          "high": "Cao"
+        }
+      },
+      "wakeword_response": {
+        "name": "Phản hồi khi gọi",
+        "state": {
+          "wakeword_response_default": "Mặc định",
+          "wakeword_response_ringtone": "Nhạc báo",
+          "wakeword_response_silent": "Im lặng"
+        }
+      }
+    },
+    "number": {
+      "volume_level": {
+        "name": "Mức âm lượng"
+      }
+    },
+    "text": {
+      "speaker_name": {
+        "name": "Tên loa"
+      },
+      "calling_name": {
+        "name": "Tên khi gọi"
+      },
+      "address": {
+        "name": "Địa chỉ"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Làm mới"
+      },
+      "restart": {
+        "name": "Khởi động lại loa"
+      }
+    }
   }
 }

@@ -8,18 +8,32 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
 - Domain: `tung_bach_maika`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.2.0-alpha` (Phase 1 — Connectivity)
+- Phiên bản hiện tại: `0.3.0-alpha` (Phase 2 — Core Integration)
 - Repository chính thức của chủ dự án:
   https://github.com/tungbom56/tung-bach-maika
-  (public; mã 0.2.0-alpha đã push lên branch `main`, Gate 1 chưa qua)
+  (public; mã đã push lên branch `main`)
 
 ## Trạng thái — đọc trước khi cài
 
-> **Bản alpha Phase 1: đã có đăng nhập tài khoản MAIKA + phát hiện loa
-> (discovery) kèm chẩn đoán chi tiết khi 0 loa, nhưng CHƯA kiểm thử trên
-> loa thật và Gate 1 chưa qua.** Chưa có entity/media player/sidebar.
-> Mục đích của bản này là kiểm chứng Gate 1: nhận diện được ít nhất một
-> loa thật trên tài khoản của người dùng.
+> **Gate 1 đã PASS ngày 2026-12-17 trên loa thật của chủ dự án**: entry
+> nhận diện 1 loa, online, tên gọi “Loa phòng khách”, model MK100B,
+> firmware 2.64. Nguyên nhân MAIKA Direct báo 0 loa cũng đã rõ một phần:
+> type thật của loa là `smart speaker`, không phải `speaker`.
+>
+> **Bản 0.3.0-alpha (Phase 2)** thêm entity + điều khiển loa: mỗi loa
+> một device với media_player (volume/mute/play/pause/stop/next/
+> previous), binary_sensor (online/Wi-Fi/cuộc gọi/yêu thích/bảo hành),
+> sensor (âm lượng, trạng thái phát, bài hát, firmware, Wi-Fi, model,
+> phòng, ngôn ngữ, kích hoạt, bảo hành), switch tắt microphone, select
+> giọng đọc/độ nhạy đánh thức/phản hồi khi gọi, number âm lượng, text
+> tên loa/tên khi gọi/địa chỉ, button làm mới/khởi động lại loa. Loa
+> mới xuất hiện sẽ tự có entity, không cần reload.
+>
+> **Chưa kiểm thử điều khiển trên loa thật (Gate 2 chưa qua).** Giao
+> thức không có lệnh Stop gốc nên Stop gửi Pause; trường `mute` của
+> loa là tắt microphone vật lý, còn mute âm lượng được thực hiện bằng
+> volume 0 + khôi phục mức cũ. Chưa có cast/TTS/voice-to-Assist/sidebar
+> (Phase 3–4).
 
 Không dùng bản alpha này để thay thế integration đang chạy. Không xóa
 integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
@@ -33,17 +47,16 @@ integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
 - Không ghi token, mật khẩu, OTP vào log/diagnostics.
 - Chức năng không được giao thức hỗ trợ sẽ ghi rõ Unsupported.
 
-## Cài đặt (alpha, kiểm chứng Gate 1)
+## Cài đặt / cập nhật (alpha, kiểm chứng Gate 2)
 
 1. **Backup Home Assistant đầy đủ trước** (Cài đặt → Hệ thống → Backup),
    kể cả khi đã có bản backup gần đây.
 2. Cài thủ công: giải nén ZIP phát hành, sao chép thư mục
    `custom_components/tung_bach_maika/` vào `config/custom_components/`
    của Home Assistant, rồi khởi động lại HA.
-   Hoặc HACS Custom Repository (mã đã push lên `main`, khả thi về mặt
-   repo; vẫn alpha, chưa kiểm thử loa thật): mở **HACS → ⋮ → Custom
-   repositories**, dán `https://github.com/tungbom56/tung-bach-maika`,
-   chọn loại **Integration**, thêm repository, rồi cài **TÙNG BÁCH
+   Hoặc HACS Custom Repository: mở **HACS → ⋮ → Custom repositories**,
+   dán `https://github.com/tungbom56/tung-bach-maika`, chọn loại
+   **Integration**, thêm repository, rồi cài/cập nhật **TÙNG BÁCH
    MAIKA** và khởi động lại Home Assistant.
 3. Vào **Cài đặt → Thiết bị & dịch vụ → Thêm tích hợp → TÙNG BÁCH MAIKA**.
 4. Nhập **số điện thoại hoặc email + mật khẩu MAIKA** — đúng định danh
@@ -51,8 +64,12 @@ integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
    Assistant. **Không gửi mật khẩu qua chat.** Nếu tài khoản chỉ đăng
    nhập bằng Google, hãy đặt mật khẩu MAIKA trong app trước.
 5. Kết quả:
-   - **PASS Gate 1**: cấu hình được tạo với tiêu đề dạng
-     `MAIKA •••567 (1 loa)` (số loa thật nhận diện được).
+   - **PASS Gate 1** (đã đạt 2026-12-17): cấu hình được tạo với tiêu đề
+     dạng `MAIKA •••567 (1 loa)` (số loa thật nhận diện được).
+   - **Kiểm chứng Gate 2 (0.3.0-alpha)**: sau cập nhật + khởi động lại,
+     loa xuất hiện thành device với media_player và các entity; thử
+     chỉnh volume, play/pause/next/previous và xác nhận loa phản hồi
+     thật, trạng thái trong HA khớp. Chưa thử thì chưa báo PASS.
    - Nếu đăng nhập được nhưng 0 loa: **không có cấu hình nào được tạo**;
      biểu mẫu báo lỗi kèm chẩn đoán đã che thông tin nhạy cảm (số bản
      ghi thô/được nhận/bị lọc + lý do, các biến thể truy vấn đã thử).
@@ -65,8 +82,8 @@ integration cũ (MAIKA Direct) khi chưa có bản thay thế đã nghiệm thu.
 ## Lộ trình theo gate
 
 1. Phase 0 — Audit, chẩn đoán lỗi 0 loa của MAIKA Direct, khung HACS. ✅
-2. Phase 1 — Connectivity (bản này). **Gate 1: nhận diện ≥1 loa thật.**
-3. Phase 2 — Core entity + media player. Gate 2: điều khiển loa thật.
+2. Phase 1 — Connectivity. **Gate 1: nhận diện ≥1 loa thật. ✅ PASS 2026-12-17**
+3. Phase 2 — Core entity + media player (bản này). Gate 2: điều khiển loa thật.
 4. Phase 3 — Cast audio, TTS, voice → Assist, âm báo xác nhận. Gate 3.
 5. Phase 4 — Sidebar LOA MAIKA (desktop/tablet/mobile, light/dark).
 6. Phase 5 — Tích hợp TÙNG BÁCH HOME (lịch gia đình, nhắc việc).

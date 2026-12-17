@@ -1,6 +1,35 @@
 # Changelog
 
-## 0.2.0-alpha — Phase 1 Connectivity (chưa kiểm thử loa thật, Gate 1 chưa qua)
+## 0.3.0-alpha — Phase 2 Core Integration (Gate 1 PASS, Gate 2 chưa kiểm thử)
+
+- **Gate 1 PASS ngày 2026-12-17** trên loa thật của chủ dự án: 1 loa,
+  online, tên gọi “Loa phòng khách”, model MK100B, firmware 2.64
+  (serial không ghi vào tài liệu). Chẩn đoán thật: type của loa là
+  `smart speaker` nên hai biến thể truy vấn đầu bị lọc hết, biến thể
+  organization-only mới nhận được loa.
+- Discovery chấp nhận type `smart speaker` (và biến thể gạch nối/gạch
+  dưới) để biến thể đầu tiên thành công. Lọc khóa nhạy cảm mở rộng:
+  mọi khóa chứa password/token/secret/otp/auth/credential (kể cả lồng
+  nhau, ví dụ `sip_password`) bị loại khỏi attributes/diagnostics/log.
+- Lớp lệnh cloud trong `api.py` (giao thức quan sát, mã gốc tự viết):
+  SetVolume, PlaybackController Pause/Resume/Next/Previous, Recording
+  Mute/Unmute cho microphone, Reboot, GetDeviceInfo; timeout, không
+  retry lệnh không idempotent, 401 thì đăng nhập lại đúng một lần.
+  Cập nhật settings qua REST PUT với allowlist trường ghi; danh sách
+  giọng đọc TTS từ cloud. Không có lệnh Stop gốc: Stop gửi Pause.
+  Trường `mute` là tắt microphone, không phải mute âm lượng.
+- Entity mỗi loa một device (31 entity/loa): media_player,
+  6 binary_sensor, 14 sensor, switch tắt microphone, 3 select
+  (giọng đọc/độ nhạy/phản hồi khi gọi), number âm lượng, 3 text
+  (tên loa/tên khi gọi/địa chỉ), button làm mới + khởi động lại.
+  Loa mới tự có entity qua coordinator callback, không trùng unique_id.
+  Trường cloud không cấp thì entity unknown, không dữ liệu giả.
+- Translations vi/en cho entity; manifest 0.3.0-alpha.
+- Test offline mock mở rộng PASS 37/37. **Chưa điều khiển loa thật**;
+  Gate 2 chờ cài cập nhật qua HACS, khởi động lại HA và thử
+  volume/play/pause trên loa thật.
+
+## 0.2.0-alpha — Phase 1 Connectivity (Gate 1 sau đó PASS ngày 2026-12-17)
 
 - Repository độc lập của dự án TÙNG BÁCH MAIKA (không fork, không remote
   tới repo tham khảo, mã gốc tự viết; repo tham khảo chỉ là tài liệu

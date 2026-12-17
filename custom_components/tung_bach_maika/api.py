@@ -1,4 +1,4 @@
-"""Async client for the MAIKA cloud (Phase 1: auth + discovery only).
+"""Async client for the MAIKA cloud (auth, discovery, speaker control).
 
 Protocol observed in the Phase 0 audit of the MIT-licensed reference
 repositories (see README attribution). This client talks only to the MAIKA
@@ -21,11 +21,13 @@ so this module needs no aiohttp import to be unit-tested offline.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
+from uuid import uuid4
 
 from .const import (
     APP_DEVICE_TYPE,
@@ -33,9 +35,11 @@ from .const import (
     APP_ORGANIZATION_CODE,
     APP_TIMEZONE,
     APP_VERSION,
+    CHATBOT_BASE_URL,
     DEVICE_PAGE_LIMIT,
     MAX_DEVICE_PAGES,
     USERS_BASE_URL,
+    WRITABLE_SPEAKER_FIELDS,
 )
 from .models import (
     DiscoveryResult,
@@ -87,7 +91,7 @@ class MaikaEmptyDiscoveryError(MaikaError):
 
 
 class MaikaClient:
-    """Minimal MAIKA cloud client: login, speaker list, speaker detail."""
+    """MAIKA cloud client: login, discovery, control commands, settings."""
 
     def __init__(
         self,
@@ -96,7 +100,9 @@ class MaikaClient:
         password: str,
         client_id: str,
         *,
+        session_id: str | None = None,
         base_url: str = USERS_BASE_URL,
+        chatbot_base_url: str = CHATBOT_BASE_URL,
         timeout: float = REQUEST_TIMEOUT_SECONDS,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
@@ -104,7 +110,9 @@ class MaikaClient:
         self._login = normalize_login(login)
         self._password = password
         self._client_id = client_id
+        self._session_id = session_id or client_id
         self._base_url = base_url.rstrip("/")
+        self._chatbot_base_url = chatbot_base_url.rstrip("/")
         self._timeout = timeout
         self._sleep = sleep
         self._token: str | None = None
@@ -191,17 +199,32 @@ class MaikaClient:
         body: dict[str, Any] | None = None,
         auth: bool = True,
         retries: int = MAX_CONNECTION_RETRIES,
+        base_url: str | None = None,
+        extra_headers: dict[str, str] | None = None,
+        raw_body: bytes | None = None,
+        allow_non_json: bool = False,
     ) -> tuple[int, Any]:
         """One HTTP round trip with connection-error retries.
 
         Returns (status, parsed_json). Raises MaikaConnectionError when the
-        cloud cannot be reached, MaikaProtocolError on non-JSON bodies.
+        cloud cannot be reached, MaikaProtocolError on non-JSON bodies
+        (unless allow_non_json, used by the command channel).
         """
         attempt = 0
         while True:
             try:
                 return await asyncio.wait_for(
-                    self._round_trip(method, path, params, body, auth),
+                    self._round_trip(
+                        method,
+                        path,
+                        params,
+                        body,
+                        auth,
+                        base_url=base_url,
+                        extra_headers=extra_headers,
+                        raw_body=raw_body,
+                        allow_non_json=allow_non_json,
+                    ),
                     timeout=self._timeout,
                 )
             except MaikaProtocolError:
@@ -221,11 +244,22 @@ class MaikaClient:
         params: dict[str, Any] | None,
         body: dict[str, Any] | None,
         auth: bool,
+        *,
+        base_url: str | None = None,
+        extra_headers: dict[str, str] | None = None,
+        raw_body: bytes | None = None,
+        allow_non_json: bool = False,
     ) -> tuple[int, Any]:
-        url = f"{self._base_url}{path}"
+        url = f"{(base_url or self._base_url).rstrip('/')}{path}"
         headers = self._headers(auth=auth)
+        if extra_headers:
+            headers.update(extra_headers)
         if method == "GET":
             request = self._session.get(url, params=params, headers=headers)
+        elif raw_body is not None:
+            request = self._session.post(url, data=raw_body, headers=headers)
+        elif method == "PUT":
+            request = self._session.put(url, json=body, headers=headers)
         else:
             request = self._session.post(url, json=body, headers=headers)
         async with request as resp:
@@ -236,7 +270,7 @@ class MaikaClient:
         try:
             return status, json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as err:
-            if status >= 400:
+            if status >= 400 or allow_non_json:
                 return status, {}
             raise MaikaProtocolError(f"{path} returned non-JSON") from err
 
@@ -388,6 +422,138 @@ class MaikaClient:
                 merged["device_id"] = serial
                 detailed = normalize_speaker(merged) or speaker
             result.speakers[serial] = detailed
+
+
+    # -------------------------------------------------------------- commands
+    # Control channel observed in the protocol research: POST
+    # {chatbot}/stream with the command envelope base64-encoded in the
+    # ``meta`` header and an empty body. The raw access token (no
+    # "Bearer") goes in Authorization; it is never logged. Commands are
+    # not retried on connection errors (a retried Next would skip two
+    # tracks); a 401 triggers exactly one re-login and resend, since a
+    # rejected token means the command was not executed.
+    def _command_headers(self, meta: dict[str, Any]) -> dict[str, str]:
+        encoded = base64.b64encode(
+            json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode()
+        ).decode()
+        return {
+            "Authorization": self._token or "",
+            "device-id": self._client_id,
+            "device-type": APP_DEVICE_TYPE,
+            "version-info": APP_VERSION,
+            "olli-session-id": self._session_id,
+            "timezone": APP_TIMEZONE,
+            "source": APP_DEVICE_TYPE,
+            "Content-Type": "application/octet-stream",
+            "client-version": APP_VERSION,
+            "user-id": str(self.user_id or ""),
+            "language-code": APP_LANGUAGE,
+            "meta": encoded,
+        }
+
+    async def async_send_command(
+        self, name: str, namespace: str, payload: dict[str, Any]
+    ) -> None:
+        """Send one speaker command; raise a clear error on failure."""
+        meta = {
+            "event": {
+                "header": {
+                    "dialogRequestId": str(uuid4()),
+                    "messageId": f"messageId-{uuid4()}",
+                    "name": name,
+                    "namespace": namespace,
+                },
+                "payload": payload,
+            }
+        }
+        for attempt in (0, 1):
+            await self._ensure_auth()
+            status, result = await self._raw_request(
+                "POST",
+                "/stream",
+                auth=False,
+                retries=0,
+                base_url=self._chatbot_base_url,
+                extra_headers=self._command_headers(meta),
+                raw_body=b"",
+                allow_non_json=True,
+            )
+            if status == 401 and attempt == 0:
+                _LOGGER.debug("MAIKA command token rejected; logging in again")
+                self._drop_auth()
+                continue
+            break
+        if status in (401, 403):
+            raise MaikaAuthError(f"MAIKA command auth failed (HTTP {status})")
+        if status >= 400:
+            raise MaikaConnectionError(
+                f"MAIKA command {namespace}/{name} HTTP {status}", status
+            )
+        if isinstance(result, dict) and result.get("status") is False:
+            raise MaikaConnectionError(
+                f"MAIKA cloud rejected command {namespace}/{name}"
+            )
+        _LOGGER.debug("MAIKA command %s/%s accepted (HTTP %s)", namespace, name, status)
+
+    async def async_set_volume(self, serial: str, volume: int) -> None:
+        await self.async_send_command(
+            "SetVolume",
+            "SystemControl",
+            {"deviceId": serial, "volume": max(0, min(100, int(volume)))},
+        )
+
+    async def async_set_mic_mute(self, serial: str, muted: bool) -> None:
+        """Mute/unmute the physical microphone (the ``mute`` field)."""
+        await self.async_send_command(
+            "Mute" if muted else "Unmute", "Recording", {"deviceId": serial}
+        )
+
+    async def async_playback(self, serial: str, command: str) -> None:
+        """command: Pause / Resume / Next / Previous (no native Stop)."""
+        if command not in {"Pause", "Resume", "Next", "Previous"}:
+            raise ValueError(f"Unsupported playback command: {command}")
+        await self.async_send_command(
+            f"{command}CommandIssued", "PlaybackController", {"deviceId": serial}
+        )
+
+    async def async_reboot(self, serial: str) -> None:
+        await self.async_send_command(
+            "Reboot", "SystemControl", {"toDeviceId": serial}
+        )
+
+    async def async_request_device_info(self, serial: str) -> None:
+        await self.async_send_command(
+            "GetDeviceInfo",
+            "ClientInformation",
+            {
+                "deviceId": serial,
+                "fields": "current_playback,volume,latest_playlist,device_id,mute",
+            },
+        )
+
+    # -------------------------------------------------------------- settings
+    async def async_update_speaker(
+        self, internal_id: Any, serial: str, changes: dict[str, Any]
+    ) -> None:
+        """Write allowlisted speaker settings via REST PUT."""
+        bad = set(changes) - WRITABLE_SPEAKER_FIELDS
+        if bad:
+            raise ValueError(f"Speaker field(s) not writable: {sorted(bad)}")
+        if internal_id is None:
+            raise MaikaProtocolError("Speaker has no cloud record id to update")
+        await self._rest(
+            "PUT",
+            f"/v1/user-device/{internal_id}",
+            body={"id": internal_id, "device_id": serial, **changes},
+        )
+
+    async def async_get_tts_voices(self) -> list[dict[str, Any]]:
+        """List TTS voices the account can choose from."""
+        _status, payload = await self._rest("GET", "/v1/user/tts_speaker_voices")
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, list):
+            return []
+        return [voice for voice in data if isinstance(voice, dict)]
 
 
 async def async_validate_account(client: MaikaClient) -> DiscoveryResult:

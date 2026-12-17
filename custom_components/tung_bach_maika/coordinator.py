@@ -1,4 +1,4 @@
-"""Polling coordinator for TUNG BACH MAIKA (Phase 1).
+"""Polling coordinator for TUNG BACH MAIKA (Phase 2).
 
 The state machine (SpeakerStore) is pure Python and unit-tested offline;
 the Home Assistant DataUpdateCoordinator wrapper is a thin shell around it.
@@ -14,13 +14,15 @@ Rules learned from the MAIKA Direct 0-speaker failure:
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
 from .api import MaikaAuthError, MaikaClient, MaikaError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
-from .models import DiscoveryResult, Speaker
+from .models import DiscoveryResult, Speaker, normalize_speaker, sanitize
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +52,14 @@ except ImportError:  # Offline unit tests: minimal stand-ins, never shipped logi
             self.hass = hass
             self.data: Any = None
             self.config_entry = kwargs.get("config_entry")
+            self.last_update_success = True
+
+        def async_update_listeners(self) -> None:
+            """Stand-in: no listeners offline."""
+
+        async def async_request_refresh(self) -> None:
+            """Stand-in: refresh immediately offline."""
+            self.data = await self._async_update_data()  # type: ignore[attr-defined]
 
 
 class SpeakerStore:
@@ -109,6 +119,19 @@ class SpeakerStore:
                 callback(new)
         return self.speakers
 
+    def patch(self, serial: str, changes: dict[str, Any]) -> Speaker | None:
+        """Apply a confirmed local change (after a command succeeds)."""
+        current = self.speakers.get(serial)
+        if current is None:
+            return None
+        merged = {**current.attributes, **sanitize(changes)}
+        merged["device_id"] = serial
+        updated = normalize_speaker(merged) or replace(
+            current, attributes=merged
+        )
+        self.speakers[serial] = updated
+        return updated
+
     def redacted(self) -> dict[str, Any]:
         return {
             "speaker_count": len(self.speakers),
@@ -140,6 +163,39 @@ class TungBachMaikaCoordinator(DataUpdateCoordinator):
         )
         self.client = client
         self.store = SpeakerStore()
+        self.voices: list[dict[str, Any]] = []
+        self._voices_fetched_at = 0.0
+
+    @property
+    def voice_options(self) -> list[str]:
+        """Selectable TTS voice codes from the cloud voice list."""
+        options: list[str] = []
+        for voice in self.voices:
+            for key in ("code", "id", "name"):
+                if voice.get(key):
+                    code = str(voice[key])
+                    if code not in options:
+                        options.append(code)
+                    break
+        return options
+
+    def patch_speaker(self, serial: str, changes: dict[str, Any]) -> None:
+        """Reflect a successful command locally and notify entities."""
+        if self.store.patch(serial, changes) is not None:
+            self.data = self.store.speakers
+            self.async_update_listeners()
+
+    async def _async_refresh_voices(self) -> None:
+        if self.voices and time.monotonic() - self._voices_fetched_at < 3600:
+            return
+        try:
+            voices = await self.client.async_get_tts_voices()
+        except MaikaError as err:
+            _LOGGER.debug("MAIKA voice list unavailable: %s", err)
+            return
+        if voices:
+            self.voices = voices
+            self._voices_fetched_at = time.monotonic()
 
     async def _async_update_data(self) -> dict[str, Speaker]:
         try:
@@ -148,4 +204,6 @@ class TungBachMaikaCoordinator(DataUpdateCoordinator):
             raise ConfigEntryAuthFailed(str(err)) from err
         except MaikaError as err:
             raise UpdateFailed(str(err)) from err
-        return self.store.apply(result)
+        speakers = self.store.apply(result)
+        await self._async_refresh_voices()
+        return speakers
