@@ -1,3 +1,68 @@
-# No services are registered in the Phase 0 alpha scaffold.
-# A service is declared here only together with a real handler that has
-# been verified against a real speaker.
+speak:
+  name: Đọc thông báo (TTS)
+  description: Đọc văn bản trên loa MAIKA bằng TTS provider của Home Assistant (Wyoming/Google Translate), âm lượng thông báo tùy chọn, khôi phục âm lượng cũ.
+  fields:
+    entity_id:
+      name: Loa
+      description: Media player của loa MAIKA
+      required: true
+      selector:
+        entity:
+          domain: media_player
+          integration: maika_ai
+          multiple: true
+    message:
+      name: Nội dung
+      required: true
+      selector:
+        text:
+          multiline: true
+    tts_entity_id:
+      name: TTS provider
+      description: Để trống để dùng provider trong tùy chọn hoặc provider duy nhất
+      selector:
+        entity:
+          domain: tts
+    language:
+      name: Ngôn ngữ
+      example: vi
+      selector:
+        text:
+    volume:
+      name: Âm lượng thông báo (%)
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+chime:
+  name: Âm báo xác nhận
+  description: Phát âm báo thành công/thất bại tích hợp sẵn trên loa MAIKA. Chỉ phát khi được gọi.
+  fields:
+    entity_id:
+      name: Loa
+      required: true
+      selector:
+        entity:
+          domain: media_player
+          integration: maika_ai
+          multiple: true
+    kind:
+      name: Loại âm báo
+      default: success
+      selector:
+        select:
+          options:
+            - label: Thành công
+              value: success
+            - label: Thất bại
+              value: failure
+    volume:
+      name: Âm lượng (%)
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"

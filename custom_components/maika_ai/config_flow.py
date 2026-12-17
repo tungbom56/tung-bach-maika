@@ -34,8 +34,12 @@ from .api import (
     MaikaProtocolError,
     async_validate_account,
 )
+from .audio import clean_origin
 from .const import (
+    CONF_CHIME_ENABLED,
     CONF_CLIENT_ID,
+    CONF_MEDIA_BASE_URL,
+    CONF_TTS_ENTITY_ID,
     CONF_LOGIN,
     CONF_PASSWORD as CONF_MAIKA_PASSWORD,
     CONF_SCAN_INTERVAL,
@@ -193,24 +197,45 @@ if _HAS_HA:
             )
 
     class MaikaAiOptionsFlow(config_entries.OptionsFlow):
-        """Options: discovery poll interval."""
+        """Options: poll interval, cast base URL, TTS provider, chime."""
 
         async def async_step_init(
             self, user_input: dict[str, Any] | None = None
         ) -> config_entries.ConfigFlowResult:
+            errors: dict[str, str] = {}
             if user_input is not None:
-                return self.async_create_entry(title="", data=user_input)
-            current = int(
-                self.config_entry.options.get(
-                    CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-                )
-            )
+                base = str(user_input.get(CONF_MEDIA_BASE_URL) or "").strip()
+                if base and not clean_origin(base):
+                    errors[CONF_MEDIA_BASE_URL] = "invalid_url"
+                else:
+                    data = dict(user_input)
+                    data[CONF_MEDIA_BASE_URL] = clean_origin(base)
+                    data[CONF_TTS_ENTITY_ID] = str(
+                        data.get(CONF_TTS_ENTITY_ID) or ""
+                    ).strip()
+                    return self.async_create_entry(title="", data=data)
+            options = self.config_entry.options
+            current = int(options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
             schema = vol.Schema(
                 {
                     vol.Optional(CONF_SCAN_INTERVAL, default=current): vol.All(
                         vol.Coerce(int),
                         vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL),
-                    )
+                    ),
+                    vol.Optional(
+                        CONF_MEDIA_BASE_URL,
+                        default=str(options.get(CONF_MEDIA_BASE_URL) or ""),
+                    ): str,
+                    vol.Optional(
+                        CONF_TTS_ENTITY_ID,
+                        default=str(options.get(CONF_TTS_ENTITY_ID) or ""),
+                    ): str,
+                    vol.Optional(
+                        CONF_CHIME_ENABLED,
+                        default=bool(options.get(CONF_CHIME_ENABLED, True)),
+                    ): bool,
                 }
             )
-            return self.async_show_form(step_id="init", data_schema=schema)
+            return self.async_show_form(
+                step_id="init", data_schema=schema, errors=errors
+            )

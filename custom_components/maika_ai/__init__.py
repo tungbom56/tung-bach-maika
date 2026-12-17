@@ -11,12 +11,16 @@ Gate 2 (real-speaker control) is still to be verified.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .services import STATIC_URL_PREFIX, async_register_services
 
 from .api import MaikaClient
 from .const import (
@@ -38,8 +42,18 @@ type MaikaAiConfigEntry = ConfigEntry[MaikaAiCoordinator]
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Set up the integration namespace."""
+    """Set up services and the built-in chime static files."""
     hass.data.setdefault(DOMAIN, {})
+    async_register_services(hass)
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(
+                STATIC_URL_PREFIX,
+                str(Path(__file__).parent / "assets"),
+                cache_headers=True,
+            )
+        ]
+    )
     return True
 
 
@@ -69,7 +83,7 @@ async def async_setup_entry(
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _LOGGER.info(
-        "Maika AI Phase 2 alpha loaded for %s: %s speaker(s) "
+        "Maika AI Phase 3 alpha loaded for %s: %s speaker(s) "
         "discovered, entities forwarded (%s)",
         mask_login(str(entry.data[CONF_LOGIN])),
         len(coordinator.store.speakers),

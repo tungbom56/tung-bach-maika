@@ -34,9 +34,15 @@
       "init": {
         "title": "Tùy chọn Maika AI",
         "data": {
-          "scan_interval": "Chu kỳ quét loa (giây)"
+          "scan_interval": "Chu kỳ quét loa (giây)",
+          "media_base_url": "Địa chỉ Home Assistant mà loa tải được (vd http://192.168.1.37:8123)",
+          "tts_entity_id": "TTS provider mặc định (tùy chọn)",
+          "chime_enabled": "Bật service âm báo xác nhận"
         }
       }
+    },
+    "error": {
+      "invalid_url": "Nhập địa chỉ http(s) hợp lệ, vd http://192.168.1.37:8123"
     }
   },
   "entity": {
@@ -153,6 +159,44 @@
       },
       "restart": {
         "name": "Khởi động lại loa"
+      }
+    }
+  },
+  "services": {
+    "speak": {
+      "name": "Đọc thông báo (TTS)",
+      "description": "Đọc văn bản trên loa MAIKA bằng TTS provider của Home Assistant.",
+      "fields": {
+        "entity_id": {
+          "name": "Loa"
+        },
+        "message": {
+          "name": "Nội dung"
+        },
+        "tts_entity_id": {
+          "name": "TTS provider"
+        },
+        "language": {
+          "name": "Ngôn ngữ"
+        },
+        "volume": {
+          "name": "Âm lượng thông báo (%)"
+        }
+      }
+    },
+    "chime": {
+      "name": "Âm báo xác nhận",
+      "description": "Phát âm báo thành công/thất bại tích hợp sẵn trên loa MAIKA.",
+      "fields": {
+        "entity_id": {
+          "name": "Loa"
+        },
+        "kind": {
+          "name": "Loại âm báo"
+        },
+        "volume": {
+          "name": "Âm lượng (%)"
+        }
       }
     }
   }

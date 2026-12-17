@@ -8,7 +8,7 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
 - Domain: `maika_ai`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.4.1-alpha` (Phase 2 — Core Integration; vá Gate 2)
+- Phiên bản hiện tại: `0.5.0-alpha` (Phase 3 — Audio: cast + TTS + âm báo)
 - Trước đây: **TÙNG BÁCH MAIKA**, domain `tung_bach_maika`. Từ
   0.4.0-alpha integration đổi tên thành **Maika AI**, domain
   `maika_ai` theo yêu cầu của chủ dự án (2026-12-17). Repository
@@ -47,11 +47,18 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 > entity_id sẽ đổi theo domain mới. Gate 1 PASS ở trên đạt được với
 > domain cũ; domain mới chưa cài/kiểm thử trên HA thật.
 >
-> **Chưa kiểm thử điều khiển trên loa thật (Gate 2 chưa qua).** Giao
-> thức không có lệnh Stop gốc nên Stop gửi Pause; trường `mute` của
-> loa là tắt microphone vật lý, còn mute âm lượng được thực hiện bằng
-> volume 0 + khôi phục mức cũ. Chưa có cast/TTS/voice-to-Assist/sidebar
-> (Phase 3–4).
+> **Gate 2 volume/mute PASS theo quan sát HA** ngày 2026-12-17
+> 23:27–23:29 với 0.4.1-alpha. Giao thức không có lệnh Stop gốc nên
+> Stop gửi Pause; trường `mute` của loa là tắt microphone vật lý, còn
+> mute âm lượng là volume 0 + khôi phục mức cũ.
+>
+> **0.5.0-alpha (Phase 3 Audio)** thêm cast (URL MP3/AAC/WAV/radio,
+> media-source/Media Browser của HA), TTS qua provider HA đã cấu hình
+> (Wyoming/Google Translate) bằng `tts.speak` hoặc service
+> `maika_ai.speak`, và âm báo xác nhận `maika_ai.chime`. Đặt options
+> "Địa chỉ HA cho loa" (vd `http://192.168.1.37:8123`) nếu loa không
+> tải được URL nội bộ của HA. Cast/TTS **chưa kiểm chứng phát tiếng
+> thật** (Gate 3); voice-to-Assist/sidebar chưa có.
 
 Không dùng bản alpha này để thay thế integration đang chạy khi chưa
 nghiệm thu Gate 2.

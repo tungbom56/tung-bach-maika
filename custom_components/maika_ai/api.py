@@ -516,6 +516,44 @@ class MaikaClient:
             f"{command}CommandIssued", "PlaybackController", {"deviceId": serial}
         )
 
+    async def async_cast_media(
+        self,
+        serial: str,
+        url: str,
+        *,
+        title: str | None = None,
+        stream_format: str = "AUDIO_MPEG",
+        offset_ms: int = 0,
+    ) -> None:
+        """Hand an audio URL to one speaker (Phase 3 cast).
+
+        Observed protocol: SystemControl/CommandHandOver wrapping an
+        AudioPlayer/Play event; the speaker fetches ``url`` itself, so
+        it must be reachable from the speaker's network. The URL is
+        never logged (it may carry a signed media token).
+        """
+        card: dict[str, Any] = {"format": stream_format, "url": url, "type": "audio"}
+        if title:
+            card["title"] = title
+        await self.async_send_command(
+            "CommandHandOver",
+            "SystemControl",
+            {
+                "fromDeviceId": self._client_id,
+                "messageInfo": {
+                    "eventHeader": {
+                        "dialogRequestId": str(uuid4()),
+                        "messageId": f"messageId-{uuid4()}",
+                        "name": "Play",
+                        "namespace": "AudioPlayer",
+                    },
+                    "mediaCard": card,
+                    "mediaOffset": max(0, int(offset_ms)),
+                },
+                "toDeviceId": [serial],
+            },
+        )
+
     async def async_reboot(self, serial: str) -> None:
         await self.async_send_command(
             "Reboot", "SystemControl", {"toDeviceId": serial}

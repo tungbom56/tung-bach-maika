@@ -34,7 +34,7 @@ class ScaffoldTest(unittest.TestCase):
     def test_manifest_matches_domain_and_version(self) -> None:
         manifest = load_json(COMPONENT / "manifest.json")
         self.assertEqual(manifest["domain"], "maika_ai")
-        self.assertEqual(manifest["version"], "0.4.1-alpha")
+        self.assertEqual(manifest["version"], "0.5.0-alpha")
         self.assertTrue(manifest["config_flow"])
 
     def test_hacs_name(self) -> None:
@@ -57,20 +57,25 @@ class ScaffoldTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(module.DOMAIN, "maika_ai")
-        self.assertEqual(module.VERSION, "0.4.1-alpha")
+        self.assertEqual(module.VERSION, "0.5.0-alpha")
         self.assertEqual(
             module.PLATFORMS,
             ["media_player", "binary_sensor", "sensor", "switch",
              "select", "number", "text", "button"],
         )
 
-    def test_services_declares_nothing_without_handler(self) -> None:
+    def test_services_declared_have_handlers(self) -> None:
+        # Phase 3: speak/chime are declared only together with handlers.
         text = (COMPONENT / "services.yaml").read_text(encoding="utf-8")
         declared = [
-            line for line in text.splitlines()
-            if line.strip() and not line.lstrip().startswith("#")
+            line[:-1]
+            for line in text.splitlines()
+            if line and not line.startswith((" ", "#")) and line.endswith(":")
         ]
-        self.assertEqual(declared, [])
+        self.assertEqual(declared, ["speak", "chime"])
+        handlers = (COMPONENT / "services.py").read_text(encoding="utf-8")
+        self.assertIn('SERVICE_SPEAK = "speak"', handlers)
+        self.assertIn('SERVICE_CHIME = "chime"', handlers)
 
 
 if __name__ == "__main__":

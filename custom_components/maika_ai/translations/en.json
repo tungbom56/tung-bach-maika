@@ -34,9 +34,15 @@
       "init": {
         "title": "Maika AI options",
         "data": {
-          "scan_interval": "Discovery poll interval (seconds)"
+          "scan_interval": "Discovery poll interval (seconds)",
+          "media_base_url": "Home Assistant address the speaker can reach (e.g. http://192.168.1.37:8123)",
+          "tts_entity_id": "Default TTS provider entity (optional)",
+          "chime_enabled": "Enable confirmation chime service"
         }
       }
+    },
+    "error": {
+      "invalid_url": "Enter a valid http(s) address, e.g. http://192.168.1.37:8123"
     }
   },
   "entity": {
@@ -153,6 +159,44 @@
       },
       "restart": {
         "name": "Restart speaker"
+      }
+    }
+  },
+  "services": {
+    "speak": {
+      "name": "Speak announcement (TTS)",
+      "description": "Speak text on a MAIKA speaker using a Home Assistant TTS provider.",
+      "fields": {
+        "entity_id": {
+          "name": "Speaker"
+        },
+        "message": {
+          "name": "Message"
+        },
+        "tts_entity_id": {
+          "name": "TTS provider"
+        },
+        "language": {
+          "name": "Language"
+        },
+        "volume": {
+          "name": "Announcement volume (%)"
+        }
+      }
+    },
+    "chime": {
+      "name": "Confirmation chime",
+      "description": "Play the built-in success/failure chime on a MAIKA speaker.",
+      "fields": {
+        "entity_id": {
+          "name": "Speaker"
+        },
+        "kind": {
+          "name": "Chime kind"
+        },
+        "volume": {
+          "name": "Volume (%)"
+        }
       }
     }
   }

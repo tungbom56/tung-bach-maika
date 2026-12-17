@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0-alpha — Phase 3 Audio: cast + TTS + âm báo (chưa kiểm chứng loa thật)
+
+- Gate 2 volume/mute **PASS theo quan sát HA** 2026-12-17 23:27–23:29
+  với 0.4.1-alpha (volume giữ qua poll, mute/unmute/khôi phục đúng).
+  Play/pause chưa kiểm chứng vì loa idle không nội dung.
+- Cast: media_player thêm `PLAY_MEDIA` + `BROWSE_MEDIA` — URL
+  http(s) trực tiếp (MP3/AAC/WAV/radio), media-source của HA (file
+  local, Media Browser, TTS), giao thức quan sát
+  `SystemControl/CommandHandOver` + `AudioPlayer/Play` (mediaCard
+  format AUDIO_MPEG). URL HA viết lại theo options "Địa chỉ HA cho
+  loa". Sau cast xác chứng qua poll, loa nạp URL mà paused thì gửi
+  Resume; không giả lập playing.
+- TTS: `tts.speak` của HA (Wyoming/Google Translate/provider đã cấu
+  hình) phát qua cast; service `maika_ai.speak` nhận text + loa +
+  volume thông báo tùy chọn, hàng đợi chống chồng âm theo loa, khôi
+  phục volume cũ. Không API trả phí.
+- Âm báo: service `maika_ai.chime` (success/failure) với tone WAV tự
+  tạo đóng gói trong integration, HA phục vụ static; bật/tắt trong
+  options; chỉ phát khi được gọi.
+- Options mới: địa chỉ HA cho loa, TTS provider mặc định, bật/tắt
+  âm báo. Seek/repeat/shuffle/SoundCloud vẫn UNSUPPORTED.
+- Test offline 54/54 PASS. **Chưa phát tiếng thật**: Gate 3 cần cập
+  nhật trên HA thật và người dùng nghe xác nhận.
+
 ## 0.4.1-alpha — Vá mute/volume sau thử Gate 2 trên HA thật (chưa PASS)
 
 - **Quan sát thật 2026-12-17 23:22** (Maika AI 0.4.0-alpha, loa idle,

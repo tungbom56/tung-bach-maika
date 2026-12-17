@@ -13,6 +13,7 @@ Rules learned from the MAIKA Direct 0-speaker failure:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
@@ -21,7 +22,13 @@ from datetime import timedelta
 from typing import Any
 
 from .api import MaikaAuthError, MaikaClient, MaikaError
-from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import (
+    CONF_CHIME_ENABLED,
+    CONF_MEDIA_BASE_URL,
+    CONF_TTS_ENTITY_ID,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
 from .models import DiscoveryResult, Speaker, normalize_speaker, sanitize
 
 _LOGGER = logging.getLogger(__name__)
@@ -243,6 +250,13 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             config_entry=entry,
         )
         self.client = client
+        self.entry = entry
+        options = getattr(entry, "options", {}) or {}
+        self.media_base_url = str(options.get(CONF_MEDIA_BASE_URL) or "")
+        self.tts_entity_id = str(options.get(CONF_TTS_ENTITY_ID) or "")
+        self.chime_enabled = bool(options.get(CONF_CHIME_ENABLED, True))
+        self._announce_locks: dict[str, asyncio.Lock] = {}
+        self._cast_tasks: set[asyncio.Task] = set()
         self.store = SpeakerStore()
         self.voices: list[dict[str, Any]] = []
         self._voices_fetched_at = 0.0
@@ -305,3 +319,114 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         speakers = self.store.apply(result)
         await self._async_refresh_voices()
         return speakers
+
+
+    # ------------------------------------------------------ Phase 3 audio
+    async def async_cast(
+        self, serial: str, url: str, title: str | None = None
+    ) -> None:
+        """Cast an audio URL; verify playback honestly afterwards.
+
+        State is patched to "loading" (not playing) until the cloud
+        record confirms playback. If the record shows the URL loaded
+        but paused -- a behaviour observed in the protocol research --
+        one Resume is sent. If nothing confirms, we log a diagnosis
+        instead of faking a playing state.
+        """
+        await self.client.async_cast_media(serial, url, title=title)
+        self.patch_speaker(
+            serial,
+            {
+                "local_media_info": {
+                    "status": "loading",
+                    "title": title or "",
+                    "url": url,
+                    "source": "cast",
+                }
+            },
+        )
+        if getattr(self, "hass", None) is not None:
+            task = self.hass.async_create_task(
+                self._async_verify_cast(serial, url)
+            )
+            self._cast_tasks.add(task)
+            task.add_done_callback(self._cast_tasks.discard)
+
+    async def _async_verify_cast(self, serial: str, url: str) -> None:
+        from .models import playback_status
+
+        for delay in (4, 6):
+            await asyncio.sleep(delay)
+            try:
+                await self.async_request_refresh()
+            except Exception:  # verification is best-effort
+                _LOGGER.debug("MAIKA cast verification refresh failed", exc_info=True)
+                return
+            speaker = self.store.speakers.get(serial)
+            status = playback_status(speaker) if speaker else None
+            if status == "playing":
+                _LOGGER.debug("MAIKA cast confirmed playing on %s", serial)
+                return
+            if status == "paused":
+                _LOGGER.info(
+                    "MAIKA speaker loaded cast URL but is paused; sending Resume"
+                )
+                try:
+                    await self.client.async_playback(serial, "Resume")
+                except MaikaError as err:
+                    _LOGGER.warning("MAIKA Resume after cast failed: %s", err)
+                return
+        _LOGGER.warning(
+            "MAIKA cast sent but playback not confirmed by cloud record "
+            "for %s (speaker may be unable to fetch the URL from its "
+            "network, or the record lags); state left unconfirmed",
+            serial,
+        )
+
+    async def async_announce(
+        self,
+        serial: str,
+        play: Any,
+        *,
+        volume: int | None = None,
+        wait_seconds: float = 0.0,
+    ) -> None:
+        """Run one announcement on a speaker, serialized per speaker.
+
+        ``play`` is an async callable that starts the audio. With a
+        dedicated announcement volume, the previous volume is restored
+        after ``wait_seconds`` (estimated speech/chime duration). The
+        per-speaker lock is held for the whole announcement so queued
+        announcements never overlap on the same speaker.
+        """
+        from .models import volume_percent
+
+        lock = self._announce_locks.setdefault(serial, asyncio.Lock())
+        async with lock:
+            previous: int | None = None
+            if volume is not None:
+                speaker = self.store.speakers.get(serial)
+                previous = volume_percent(speaker) if speaker else None
+                target = max(0, min(100, int(volume)))
+                await self.client.async_set_volume(serial, target)
+                self.patch_speaker(
+                    serial, {"volume": target, "_output_muted": target == 0}
+                )
+            try:
+                await play()
+                if wait_seconds > 0:
+                    await asyncio.sleep(wait_seconds)
+            finally:
+                if volume is not None and previous is not None:
+                    try:
+                        await self.client.async_set_volume(serial, previous)
+                        self.patch_speaker(
+                            serial,
+                            {"volume": previous, "_output_muted": previous == 0},
+                        )
+                    except MaikaError as err:
+                        _LOGGER.warning(
+                            "MAIKA could not restore volume after "
+                            "announcement: %s",
+                            err,
+                        )

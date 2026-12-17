@@ -9,7 +9,7 @@ project does not use. No credentials or device data are hardcoded.
 """
 
 DOMAIN = "maika_ai"
-VERSION = "0.4.1-alpha"
+VERSION = "0.5.0-alpha"
 
 PLATFORMS: list[str] = [
     "media_player",
@@ -27,6 +27,9 @@ CONF_PASSWORD = "password"
 CONF_CLIENT_ID = "client_id"
 CONF_SESSION_ID = "session_id"
 CONF_SCAN_INTERVAL = "scan_interval"
+CONF_MEDIA_BASE_URL = "media_base_url"
+CONF_TTS_ENTITY_ID = "tts_entity_id"
+CONF_CHIME_ENABLED = "chime_enabled"
 
 DEFAULT_SCAN_INTERVAL = 60
 MIN_SCAN_INTERVAL = 15
