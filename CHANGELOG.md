@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.0-alpha — Voice-to-Assist: ra lệnh cho loa điều khiển thiết bị nhà
+
+- Cast MP3 public + play/pause đã PASS theo quan sát HA 2026-12-18
+  (0.5.1-alpha); volume/mute PASS trước đó. Bản này tập trung phần
+  còn thiếu: dùng câu nói với loa để điều khiển thiết bị Home
+  Assistant, mở nhạc, tăng/giảm âm lượng.
+- Giao thức câu nói (đối chiếu research, mã tự viết): câu người dùng
+  ở frame `speakerConversationResponse`/`rawSpeech`, phản hồi của
+  loa ở namespace SpeechSynthesizer/TextToSpeech nên phân biệt được;
+  serial nguồn không chắc chắn; loa vẫn tự trả lời song song, không
+  tắt được bằng giao thức tài khoản thường.
+- Chuyển câu nói vào Assist chuẩn của HA (`conversation.async_converse`,
+  tiếng Việt, conversation_id theo loa, agent/pipeline tùy chọn).
+  Chỉ thiết bị đã expose cho Assist mới điều khiển được (allowlist
+  của HA). Options: bật/tắt (mặc định tắt), agent id, từ khóa mở
+  đầu, phản hồi none/chime/tts/both, volume phản hồi, rule cục bộ.
+- Rule cục bộ minh bạch cho chính loa trước Assist: mở/tạm dừng
+  nhạc, bài tiếp/trước, tăng/giảm/đặt âm lượng %, tắt/bật tiếng;
+  kiểm chứng trạng thái live sau lệnh phát nhạc.
+- An toàn: chống trùng câu 8 giây, chống echo phản hồi TTS 30 giây,
+  chime thành công chỉ khi Assist/rule thật sự thành công, không tự
+  phát ngoài câu lệnh người dùng.
+- Sensor câu lệnh gần nhất + kết quả gần nhất (33 entity/loa),
+  service `maika_ai.process_voice_text` test bằng text kèm response,
+  event `maika_ai_voice_result`.
+- Test offline thêm test_voice (17 test). Trạng thái: IMPLEMENTED,
+  chưa kiểm chứng giọng nói thật — cần bật options, expose thiết bị
+  cho Assist rồi nói câu mẫu với loa.
+
 ## 0.5.1-alpha — Chẩn đoán/sửa cast không xác nhận phát + push stream
 
 - **Bằng chứng thật**: chime LAN + TTS Wyoming 2026-12-17 23:39 và

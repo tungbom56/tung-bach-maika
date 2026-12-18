@@ -31,10 +31,28 @@ from .const import (
     CONF_CHIME_ENABLED,
     CONF_MEDIA_BASE_URL,
     CONF_TTS_ENTITY_ID,
+    CONF_VOICE_AGENT_ID,
+    CONF_VOICE_ASSIST_ENABLED,
+    CONF_VOICE_FEEDBACK,
+    CONF_VOICE_KEYWORD,
+    CONF_VOICE_LOCAL_RULES,
+    CONF_VOICE_VOLUME,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
 from .models import DiscoveryResult, Speaker, normalize_speaker, sanitize
+from .voice import (
+    FEEDBACK_BOTH,
+    FEEDBACK_CHIME,
+    FEEDBACK_MODES,
+    FEEDBACK_TTS,
+    LocalAction,
+    VoiceGuard,
+    assist_speech,
+    assist_succeeded,
+    parse_local_rule,
+    strip_keyword,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -296,6 +314,26 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         self.media_base_url = str(options.get(CONF_MEDIA_BASE_URL) or "")
         self.tts_entity_id = str(options.get(CONF_TTS_ENTITY_ID) or "")
         self.chime_enabled = bool(options.get(CONF_CHIME_ENABLED, True))
+        # Voice-to-Assist settings (opt-in; see voice.py for protocol
+        # limits). Options reload the entry, so these are read once.
+        self.voice_assist_enabled = bool(
+            options.get(CONF_VOICE_ASSIST_ENABLED, False)
+        )
+        self.voice_agent_id = str(options.get(CONF_VOICE_AGENT_ID) or "").strip()
+        self.voice_keyword = str(options.get(CONF_VOICE_KEYWORD) or "").strip()
+        feedback = str(options.get(CONF_VOICE_FEEDBACK) or FEEDBACK_CHIME)
+        self.voice_feedback = feedback if feedback in FEEDBACK_MODES else FEEDBACK_CHIME
+        try:
+            voice_volume = int(options.get(CONF_VOICE_VOLUME) or 0)
+        except (TypeError, ValueError):
+            voice_volume = 0
+        # 0 means "keep the speaker's current volume" for feedback.
+        self.voice_volume = voice_volume if 1 <= voice_volume <= 100 else None
+        self.voice_local_rules = bool(options.get(CONF_VOICE_LOCAL_RULES, True))
+        self._voice_guard = VoiceGuard()
+        self._voice_conversation_ids: dict[str, str] = {}
+        self._volume_before_voice_mute: dict[str, int] = {}
+        self.last_voice_result: dict[str, dict[str, Any]] = {}
         self._announce_locks: dict[str, asyncio.Lock] = {}
         self._cast_tasks: set[asyncio.Task] = set()
         self.store = SpeakerStore()
@@ -438,6 +476,12 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
                     "maika_ai_voice_command",
                     {"device_id": serial, "text": text.strip()},
                 )
+                if self.voice_assist_enabled:
+                    self.hass.async_create_task(
+                        self.async_process_voice_text(
+                            serial, text.strip(), source="speaker"
+                        )
+                    )
             self.async_update_listeners()
 
     def _serial_from_frame(
@@ -452,6 +496,268 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             return next(iter(self.store.speakers))
         return None
 
+
+    # ---------------------------------------------- voice-to-Assist
+    async def async_process_voice_text(
+        self,
+        serial: str | None,
+        text: str,
+        *,
+        source: str = "speaker",
+        feedback: bool | None = None,
+    ) -> dict[str, Any]:
+        """Process one recognized sentence (speaker mirror or test).
+
+        Order: opt-in check -> keyword filter -> duplicate/echo guard
+        -> transparent local music/volume rule for this speaker ->
+        Home Assistant Assist (exposed entities only; that allowlist
+        is HA's own mechanism). Feedback chime/TTS only after the
+        result is known; success chime only on real success. The
+        speaker may still answer on its own in parallel -- the
+        protocol gives no way to suppress that (see voice.py).
+        """
+        result: dict[str, Any] = {
+            "text": text.strip(),
+            "source": source,
+            "success": False,
+            "handled_by": None,
+            "speech": "",
+            "time": time.time(),
+        }
+        if serial is None:
+            if len(self.store.speakers) == 1:
+                serial = next(iter(self.store.speakers))
+            else:
+                # Source serial is not reliably in the frame; with
+                # several speakers we cannot attribute safely.
+                result["skipped"] = "unknown_speaker"
+                _LOGGER.warning(
+                    "MAIKA voice command ignored: source speaker unknown "
+                    "and account has %s speakers",
+                    len(self.store.speakers),
+                )
+                return result
+        if source == "speaker" and not self.voice_assist_enabled:
+            result["skipped"] = "disabled"
+            return result
+        command = strip_keyword(text, self.voice_keyword)
+        if command is None:
+            result["skipped"] = "keyword"
+            self._record_voice_result(serial, result)
+            return result
+        result["command"] = command
+        if source == "speaker":
+            reason = self._voice_guard.check(serial, command)
+            if reason:
+                result["skipped"] = reason
+                _LOGGER.debug("MAIKA voice command skipped (%s)", reason)
+                return result
+        action = parse_local_rule(command) if self.voice_local_rules else None
+        try:
+            if action is not None:
+                result.update(await self._async_local_voice_action(serial, action))
+            else:
+                result.update(await self._async_assist_voice(serial, command))
+        except Exception as err:  # noqa: BLE001 - report, never crash stream
+            _LOGGER.warning("MAIKA voice processing failed: %s", err)
+            result["error"] = str(err)
+        self._record_voice_result(serial, result)
+        want_feedback = self.voice_feedback != "none" if feedback is None else feedback
+        if want_feedback and getattr(self, "hass", None) is not None:
+            await self._async_voice_feedback(serial, result)
+        return result
+
+    def _record_voice_result(self, serial: str, result: dict[str, Any]) -> None:
+        self.last_voice_result[serial] = dict(result)
+        info = self.last_voice_command.setdefault(serial, {})
+        info.setdefault("text", result.get("text", ""))
+        info["result"] = {
+            key: result.get(key)
+            for key in ("success", "handled_by", "speech", "skipped")
+        }
+        if getattr(self, "hass", None) is not None:
+            self.hass.bus.async_fire(
+                "maika_ai_voice_result",
+                {
+                    "device_id": serial,
+                    "text": result.get("command") or result.get("text"),
+                    "success": bool(result.get("success")),
+                    "handled_by": result.get("handled_by"),
+                    "speech": result.get("speech", ""),
+                },
+            )
+        self.async_update_listeners()
+
+    async def _async_local_voice_action(
+        self, serial: str, action: LocalAction
+    ) -> dict[str, Any]:
+        """Execute a local music/volume rule; verify from live state."""
+        from .models import playback_status, volume_percent
+
+        speaker = self.store.speakers.get(serial)
+        current = volume_percent(speaker) if speaker else None
+        if action.kind in {"resume", "pause", "next", "previous"}:
+            command = {
+                "resume": "Resume",
+                "pause": "Pause",
+                "next": "Next",
+                "previous": "Previous",
+            }[action.kind]
+            await self.client.async_playback(serial, command)
+            await self._async_safe(self.client.async_request_device_info(serial))
+            await asyncio.sleep(1.0)
+            speaker = self.store.speakers.get(serial)
+            status = playback_status(speaker) if speaker else None
+            expected = {"resume": "playing", "pause": "paused"}.get(action.kind)
+            verified = status == expected if expected else status is not None
+            return {
+                "success": True,
+                "handled_by": "local_rule",
+                "action": action.kind,
+                "verified": verified,
+                "playback_status": status,
+                "speech": "",
+            }
+        if action.kind == "mute":
+            if current:
+                self._volume_before_voice_mute[serial] = current
+            target = 0
+        elif action.kind == "unmute":
+            target = self._volume_before_voice_mute.pop(serial, 30)
+        elif action.kind == "volume_set":
+            target = int(action.value or 0)
+        elif action.kind == "volume_up":
+            target = min(100, (current or 0) + int(action.value or 10))
+        elif action.kind == "volume_down":
+            target = max(0, (current if current is not None else 10) - int(action.value or 10))
+        else:  # pragma: no cover - parse_local_rule bounds the kinds
+            return {"success": False, "handled_by": "local_rule", "speech": ""}
+        await self.client.async_set_volume(serial, target)
+        self.patch_speaker(
+            serial, {"volume": target, "_output_muted": target == 0}
+        )
+        return {
+            "success": True,
+            "handled_by": "local_rule",
+            "action": action.kind,
+            "volume": target,
+            "verified": True,
+            "speech": "",
+        }
+
+    async def _async_assist_voice(
+        self, serial: str, command: str
+    ) -> dict[str, Any]:
+        """Forward to HA Assist; only exposed entities can be controlled."""
+        from homeassistant.components import conversation
+        from homeassistant.core import Context
+
+        result = await conversation.async_converse(
+            self.hass,
+            command,
+            self._voice_conversation_ids.get(serial),
+            Context(),
+            language="vi",
+            agent_id=self.voice_agent_id or None,
+        )
+        conversation_id = getattr(result, "conversation_id", None)
+        if conversation_id:
+            self._voice_conversation_ids[serial] = str(conversation_id)
+        response = getattr(result, "response", None)
+        response_type = getattr(response, "response_type", None)
+        return {
+            "success": assist_succeeded(response_type),
+            "handled_by": "assist",
+            "response_type": str(
+                getattr(response_type, "value", response_type) or ""
+            ),
+            "speech": assist_speech(response),
+        }
+
+    async def _async_voice_feedback(
+        self, serial: str, result: dict[str, Any]
+    ) -> None:
+        """Confirmation chime and/or TTS after the result is known."""
+        from .audio import clean_origin, estimate_speech_seconds
+
+        success = bool(result.get("success"))
+        mode = self.voice_feedback
+        try:
+            if mode in (FEEDBACK_CHIME, FEEDBACK_BOTH) and self.chime_enabled:
+                base = clean_origin(self.media_base_url) or clean_origin(
+                    getattr(self.hass.config, "internal_url", None)
+                )
+                if base:
+                    kind = "success" if success else "failure"
+                    url = f"{base}/maika_ai_static/chime_{kind}.wav"
+
+                    async def _chime() -> None:
+                        await self.async_cast(serial, url, title=f"Âm báo {kind}")
+
+                    await self.async_announce(
+                        serial,
+                        _chime,
+                        volume=self.voice_volume,
+                        wait_seconds=1.0 if self.voice_volume else 0.0,
+                    )
+            if mode in (FEEDBACK_TTS, FEEDBACK_BOTH):
+                speech = str(result.get("speech") or "").strip()
+                if not speech and not success:
+                    speech = "Em chưa hiểu lệnh, anh nói lại giúp em nhé."
+                if speech:
+                    await self._async_speak_feedback(
+                        serial, speech, estimate_speech_seconds(speech)
+                    )
+        except Exception as err:  # noqa: BLE001 - feedback is best-effort
+            _LOGGER.warning("MAIKA voice feedback failed: %s", err)
+
+    async def _async_speak_feedback(
+        self, serial: str, speech: str, wait_seconds: float
+    ) -> None:
+        # Register before speaking so the mirrored echo is ignored.
+        self._voice_guard.note_spoken(serial, speech)
+        entity_id = self._media_player_entity_id(serial)
+        tts_entity_id = self.tts_entity_id
+        if not tts_entity_id:
+            candidates = self.hass.states.async_entity_ids("tts")
+            tts_entity_id = candidates[0] if len(candidates) == 1 else ""
+        if not entity_id or not tts_entity_id:
+            _LOGGER.debug(
+                "MAIKA voice TTS feedback skipped: player=%s tts=%s",
+                bool(entity_id),
+                bool(tts_entity_id),
+            )
+            return
+
+        async def _play() -> None:
+            await self.hass.services.async_call(
+                "tts",
+                "speak",
+                {
+                    "entity_id": tts_entity_id,
+                    "media_player_entity_id": entity_id,
+                    "message": speech,
+                    "cache": True,
+                },
+                blocking=True,
+            )
+
+        await self.async_announce(
+            serial,
+            _play,
+            volume=self.voice_volume,
+            wait_seconds=wait_seconds if self.voice_volume else 0.0,
+        )
+
+    def _media_player_entity_id(self, serial: str) -> str | None:
+        try:
+            from homeassistant.helpers import entity_registry as er
+
+            return er.async_get(self.hass).async_get_entity_id(
+                "media_player", DOMAIN, f"{serial}_media_player"
+            )
+        except Exception:  # noqa: BLE001 - registry unavailable offline
+            return None
 
     # ------------------------------------------------------ Phase 3 audio
     async def async_cast(

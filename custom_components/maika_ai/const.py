@@ -9,7 +9,7 @@ project does not use. No credentials or device data are hardcoded.
 """
 
 DOMAIN = "maika_ai"
-VERSION = "0.5.1-alpha"
+VERSION = "0.6.0-alpha"
 
 PLATFORMS: list[str] = [
     "media_player",
@@ -30,6 +30,15 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_MEDIA_BASE_URL = "media_base_url"
 CONF_TTS_ENTITY_ID = "tts_entity_id"
 CONF_CHIME_ENABLED = "chime_enabled"
+# Voice-to-Assist (0.6.0-alpha). Disabled by default: forwarding what
+# the user says to the speaker into Home Assistant Assist (which can
+# control exposed entities) must be an explicit opt-in.
+CONF_VOICE_ASSIST_ENABLED = "voice_assist_enabled"
+CONF_VOICE_AGENT_ID = "voice_agent_id"
+CONF_VOICE_KEYWORD = "voice_keyword"
+CONF_VOICE_FEEDBACK = "voice_feedback"
+CONF_VOICE_VOLUME = "voice_volume"
+CONF_VOICE_LOCAL_RULES = "voice_local_rules"
 
 DEFAULT_SCAN_INTERVAL = 60
 MIN_SCAN_INTERVAL = 15

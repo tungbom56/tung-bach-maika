@@ -21,7 +21,7 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
@@ -32,6 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 SERVICE_SPEAK = "speak"
 SERVICE_CHIME = "chime"
+SERVICE_PROCESS_VOICE_TEXT = "process_voice_text"
 STATIC_URL_PREFIX = "/maika_ai_static"
 
 _SPEAK_SCHEMA = vol.Schema(
@@ -41,6 +42,13 @@ _SPEAK_SCHEMA = vol.Schema(
         vol.Optional("tts_entity_id"): str,
         vol.Optional("language"): str,
         vol.Optional("volume"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    }
+)
+_PROCESS_VOICE_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): vol.Any(str, [str]),
+        vol.Required("message"): str,
+        vol.Optional("feedback", default=False): bool,
     }
 )
 _CHIME_SCHEMA = vol.Schema(
@@ -157,6 +165,29 @@ async def _async_chime(hass: HomeAssistant, call: ServiceCall) -> None:
         )
 
 
+async def _async_process_voice_text(
+    hass: HomeAssistant, call: ServiceCall
+) -> dict[str, Any]:
+    """Test voice-to-Assist with text, as if spoken to the speaker.
+
+    Works even while voice-to-Assist is disabled in options (it is an
+    explicit manual test), but keyword/local-rule/feedback settings
+    still apply; feedback is off unless requested.
+    """
+    message = str(call.data["message"]).strip()
+    if not message:
+        raise HomeAssistantError("Câu lệnh đang trống")
+    results: dict[str, Any] = {}
+    for coordinator, serial, entity_id in _targets(hass, call.data["entity_id"]):
+        results[entity_id] = await coordinator.async_process_voice_text(
+            serial,
+            message,
+            source="test",
+            feedback=bool(call.data.get("feedback", False)),
+        )
+    return {"results": results}
+
+
 def async_register_services(hass: HomeAssistant) -> None:
     """Register speak/chime once for the whole integration."""
     if hass.services.has_service(DOMAIN, SERVICE_SPEAK):
@@ -168,5 +199,15 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def _chime(call: ServiceCall) -> None:
         await _async_chime(hass, call)
 
+    async def _process_voice(call: ServiceCall) -> dict[str, Any]:
+        return await _async_process_voice_text(hass, call)
+
     hass.services.async_register(DOMAIN, SERVICE_SPEAK, _speak, schema=_SPEAK_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CHIME, _chime, schema=_CHIME_SCHEMA)
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_PROCESS_VOICE_TEXT,
+        _process_voice,
+        schema=_PROCESS_VOICE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )

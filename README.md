@@ -8,7 +8,7 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
 - Domain: `maika_ai`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.5.1-alpha` (Phase 3 — Audio: cast + TTS + âm báo + push stream)
+- Phiên bản hiện tại: `0.6.0-alpha` (Phase 3 — Audio + voice-to-Assist)
 - Trước đây: **TÙNG BÁCH MAIKA**, domain `tung_bach_maika`. Từ
   0.4.0-alpha integration đổi tên thành **Maika AI**, domain
   `maika_ai` theo yêu cầu của chủ dự án (2026-12-17). Repository
@@ -59,7 +59,9 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 > `/connect` + StartListening conversation/media_control, xác chứng
 > cast qua GetDeviceInfo live thay vì bản ghi REST chậm, câu nói từ
 > loa phát event `maika_ai_voice_command` (nền voice-to-Assist).
-> Cast vẫn **chưa xác nhận phát thật**, cần thử lại trên loa.
+> Cast MP3 public + play/pause **PASS theo quan sát HA** ngày
+> 2026-12-18 10:04–10:07 (playing ổn định 5/15/25 giây, Pause/Resume
+> đúng, khôi phục volume 50).
 >
 > **0.5.0-alpha (Phase 3 Audio)** thêm cast (URL MP3/AAC/WAV/radio,
 > media-source/Media Browser của HA), TTS qua provider HA đã cấu hình
@@ -67,7 +69,25 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 > `maika_ai.speak`, và âm báo xác nhận `maika_ai.chime`. Đặt options
 > "Địa chỉ HA cho loa" (vd `http://192.168.1.37:8123`) nếu loa không
 > tải được URL nội bộ của HA. Cast/TTS **chưa kiểm chứng phát tiếng
-> thật** (Gate 3); voice-to-Assist/sidebar chưa có.
+> thật** (Gate 3 phần chime/TTS LAN); sidebar chưa có.
+>
+> **0.6.0-alpha voice-to-Assist** (IMPLEMENTED, chưa kiểm chứng giọng
+> nói thật): câu nói nhận diện bởi loa được mirror qua push stream
+> (`speakerConversationResponse`/`rawSpeech`) và — khi bật trong
+> options (mặc định **tắt**) — chuyển vào Assist của Home Assistant
+> (tiếng Việt, agent/pipeline tùy chọn, từ khóa mở đầu tùy chọn) để
+> điều khiển thiết bị đã expose cho Assist (đèn/quạt/máy lạnh/công
+> tắc/scene/script...). Rule cục bộ minh bạch cho chính loa xử lý
+> trước: "mở nhạc", "tạm dừng nhạc", "bài tiếp theo", "tăng/giảm âm
+> lượng", "đặt âm lượng 50 phần trăm", "tắt tiếng"/"bật tiếng".
+> Phản hồi chime thành công/thất bại và/hoặc TTS kết quả, chống
+> trùng câu và chống vòng lặp echo. Service
+> `maika_ai.process_voice_text` test bằng text không cần nói; sensor
+> câu lệnh/kết quả gần nhất; event `maika_ai_voice_command` /
+> `maika_ai_voice_result`. Giới hạn giao thức: serial nguồn không
+> chắc chắn trong frame (nhiều loa thì không tự đoán), và loa vẫn tự
+> trả lời song song theo MAIKA — giao thức không cho phép tắt phần
+> trả lời đó với tài khoản thường.
 
 Không dùng bản alpha này để thay thế integration đang chạy khi chưa
 nghiệm thu Gate 2.

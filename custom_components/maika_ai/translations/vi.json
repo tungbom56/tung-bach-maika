@@ -37,7 +37,13 @@
           "scan_interval": "Chu kỳ quét loa (giây)",
           "media_base_url": "Địa chỉ Home Assistant mà loa tải được (vd http://192.168.1.37:8123)",
           "tts_entity_id": "TTS provider mặc định (tùy chọn)",
-          "chime_enabled": "Bật service âm báo xác nhận"
+          "chime_enabled": "Bật service âm báo xác nhận",
+          "voice_assist_enabled": "Voice-to-Assist: chuyển câu nói với loa vào Assist của Home Assistant (mặc định tắt)",
+          "voice_agent_id": "Agent/pipeline Assist (trống = mặc định của Home Assistant)",
+          "voice_keyword": "Từ khóa mở đầu, chỉ xử lý câu bắt đầu bằng từ này (tùy chọn)",
+          "voice_feedback": "Phản hồi sau lệnh: none / chime / tts / both",
+          "voice_volume": "Âm lượng phản hồi % (0 = giữ âm lượng hiện tại)",
+          "voice_local_rules": "Rule nhạc/âm lượng cục bộ cho chính loa trước khi chuyển Assist"
         }
       }
     },
@@ -108,6 +114,12 @@
       },
       "warranty_expire_date": {
         "name": "Hết hạn bảo hành"
+      },
+      "last_voice_command": {
+        "name": "Câu lệnh gần nhất"
+      },
+      "last_voice_result": {
+        "name": "Kết quả lệnh gần nhất"
       }
     },
     "switch": {
@@ -196,6 +208,21 @@
         },
         "volume": {
           "name": "Âm lượng (%)"
+        }
+      }
+    },
+    "process_voice_text": {
+      "name": "Xử lý câu lệnh dạng text (test)",
+      "description": "Gửi câu lệnh vào Assist/rule cục bộ như thể nói với loa, để test voice-to-Assist không cần nói.",
+      "fields": {
+        "entity_id": {
+          "name": "Loa"
+        },
+        "message": {
+          "name": "Câu lệnh"
+        },
+        "feedback": {
+          "name": "Phát phản hồi trên loa"
         }
       }
     }

@@ -44,12 +44,19 @@ from .const import (
     CONF_PASSWORD as CONF_MAIKA_PASSWORD,
     CONF_SCAN_INTERVAL,
     CONF_SESSION_ID,
+    CONF_VOICE_AGENT_ID,
+    CONF_VOICE_ASSIST_ENABLED,
+    CONF_VOICE_FEEDBACK,
+    CONF_VOICE_KEYWORD,
+    CONF_VOICE_LOCAL_RULES,
+    CONF_VOICE_VOLUME,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
 from .models import DiscoveryResult, mask_login, normalize_login
+from .voice import FEEDBACK_CHIME, FEEDBACK_MODES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -213,6 +220,12 @@ if _HAS_HA:
                     data[CONF_TTS_ENTITY_ID] = str(
                         data.get(CONF_TTS_ENTITY_ID) or ""
                     ).strip()
+                    data[CONF_VOICE_AGENT_ID] = str(
+                        data.get(CONF_VOICE_AGENT_ID) or ""
+                    ).strip()
+                    data[CONF_VOICE_KEYWORD] = str(
+                        data.get(CONF_VOICE_KEYWORD) or ""
+                    ).strip()
                     return self.async_create_entry(title="", data=data)
             options = self.config_entry.options
             current = int(options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
@@ -233,6 +246,32 @@ if _HAS_HA:
                     vol.Optional(
                         CONF_CHIME_ENABLED,
                         default=bool(options.get(CONF_CHIME_ENABLED, True)),
+                    ): bool,
+                    vol.Optional(
+                        CONF_VOICE_ASSIST_ENABLED,
+                        default=bool(options.get(CONF_VOICE_ASSIST_ENABLED, False)),
+                    ): bool,
+                    vol.Optional(
+                        CONF_VOICE_AGENT_ID,
+                        default=str(options.get(CONF_VOICE_AGENT_ID) or ""),
+                    ): str,
+                    vol.Optional(
+                        CONF_VOICE_KEYWORD,
+                        default=str(options.get(CONF_VOICE_KEYWORD) or ""),
+                    ): str,
+                    vol.Optional(
+                        CONF_VOICE_FEEDBACK,
+                        default=str(
+                            options.get(CONF_VOICE_FEEDBACK) or FEEDBACK_CHIME
+                        ),
+                    ): vol.In(list(FEEDBACK_MODES)),
+                    vol.Optional(
+                        CONF_VOICE_VOLUME,
+                        default=int(options.get(CONF_VOICE_VOLUME) or 0),
+                    ): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+                    vol.Optional(
+                        CONF_VOICE_LOCAL_RULES,
+                        default=bool(options.get(CONF_VOICE_LOCAL_RULES, True)),
                     ): bool,
                 }
             )

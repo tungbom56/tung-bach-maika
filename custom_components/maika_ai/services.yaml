@@ -66,3 +66,26 @@ chime:
           max: 100
           step: 1
           unit_of_measurement: "%"
+process_voice_text:
+  name: Xử lý câu lệnh dạng text (test voice)
+  description: Gửi câu lệnh vào Assist/rule nhạc-âm lượng như thể nói với loa, để test voice-to-Assist không cần nói. Trả kết quả khi gọi kèm response.
+  fields:
+    entity_id:
+      name: Loa
+      required: true
+      selector:
+        entity:
+          domain: media_player
+          integration: maika_ai
+          multiple: true
+    message:
+      name: Câu lệnh
+      example: Bật đèn phòng khách
+      required: true
+      selector:
+        text:
+    feedback:
+      name: Phát phản hồi trên loa
+      default: false
+      selector:
+        boolean:

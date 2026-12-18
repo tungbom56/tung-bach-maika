@@ -154,8 +154,12 @@ async def async_setup_entry(
         coordinator,
         async_add_entities,
         lambda serial: [
-            MaikaAiSensor(coordinator, serial, description)
-            for description in DESCRIPTIONS
+            *(
+                MaikaAiSensor(coordinator, serial, description)
+                for description in DESCRIPTIONS
+            ),
+            MaikaAiLastVoiceCommandSensor(coordinator, serial),
+            MaikaAiLastVoiceResultSensor(coordinator, serial),
         ],
     )
 
@@ -173,3 +177,51 @@ class MaikaAiSensor(MaikaAiEntity, SensorEntity):
     def native_value(self) -> Any:
         speaker = self.speaker
         return self.entity_description.value_fn(speaker) if speaker else None
+
+
+class MaikaAiLastVoiceCommandSensor(MaikaAiEntity, SensorEntity):
+    """Last sentence recognized by the speaker (mirrored over /connect)."""
+
+    _attr_icon = "mdi:microphone-message"
+
+    def __init__(self, coordinator: Any, serial: str) -> None:
+        super().__init__(coordinator, serial, "last_voice_command")
+
+    @property
+    def native_value(self) -> str | None:
+        info = self.coordinator.last_voice_command.get(self._serial) or {}
+        text = info.get("text")
+        return str(text)[:255] if text else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        info = self.coordinator.last_voice_command.get(self._serial) or {}
+        return {"time": info.get("time")} if info.get("time") else {}
+
+
+class MaikaAiLastVoiceResultSensor(MaikaAiEntity, SensorEntity):
+    """Result of the last voice command (local rule or Assist)."""
+
+    _attr_icon = "mdi:check-decagram-outline"
+
+    def __init__(self, coordinator: Any, serial: str) -> None:
+        super().__init__(coordinator, serial, "last_voice_result")
+
+    @property
+    def native_value(self) -> str | None:
+        result = self.coordinator.last_voice_result.get(self._serial) or {}
+        if not result:
+            return None
+        if result.get("skipped"):
+            return f"skipped:{result['skipped']}"
+        handled = result.get("handled_by") or "unknown"
+        return f"{handled}:{'success' if result.get('success') else 'failed'}"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        result = self.coordinator.last_voice_result.get(self._serial) or {}
+        return {
+            key: result.get(key)
+            for key in ("command", "speech", "response_type", "action", "time")
+            if result.get(key) not in (None, "")
+        }

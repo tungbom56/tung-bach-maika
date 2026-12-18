@@ -37,7 +37,13 @@
           "scan_interval": "Discovery poll interval (seconds)",
           "media_base_url": "Home Assistant address the speaker can reach (e.g. http://192.168.1.37:8123)",
           "tts_entity_id": "Default TTS provider entity (optional)",
-          "chime_enabled": "Enable confirmation chime service"
+          "chime_enabled": "Enable confirmation chime service",
+          "voice_assist_enabled": "Voice-to-Assist: forward spoken commands to Home Assistant Assist (off by default)",
+          "voice_agent_id": "Assist agent/pipeline id (empty = Home Assistant default)",
+          "voice_keyword": "Wake keyword prefix, only process sentences starting with it (optional)",
+          "voice_feedback": "Voice feedback: none / chime / tts / both",
+          "voice_volume": "Feedback volume % (0 = keep current volume)",
+          "voice_local_rules": "Local music/volume rules for this speaker before Assist"
         }
       }
     },
@@ -108,6 +114,12 @@
       },
       "warranty_expire_date": {
         "name": "Warranty expires"
+      },
+      "last_voice_command": {
+        "name": "Last voice command"
+      },
+      "last_voice_result": {
+        "name": "Last voice result"
       }
     },
     "switch": {
@@ -196,6 +208,21 @@
         },
         "volume": {
           "name": "Volume (%)"
+        }
+      }
+    },
+    "process_voice_text": {
+      "name": "Process voice text (test)",
+      "description": "Send text to Assist/local rules as if spoken to the speaker, to test voice-to-Assist without speaking.",
+      "fields": {
+        "entity_id": {
+          "name": "Speaker"
+        },
+        "message": {
+          "name": "Command text"
+        },
+        "feedback": {
+          "name": "Play feedback on the speaker"
         }
       }
     }
