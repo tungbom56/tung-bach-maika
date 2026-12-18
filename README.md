@@ -8,7 +8,7 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
 - Domain: `maika_ai`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.6.0-alpha` (Phase 3 — Audio + voice-to-Assist)
+- Phiên bản hiện tại: `0.7.0-alpha` (Phase 4 — sidebar LOA MAIKA; chưa cài lên HA thật)
 - Trước đây: **TÙNG BÁCH MAIKA**, domain `tung_bach_maika`. Từ
   0.4.0-alpha integration đổi tên thành **Maika AI**, domain
   `maika_ai` theo yêu cầu của chủ dự án (2026-12-17). Repository

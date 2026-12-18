@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.0-alpha — Sidebar LOA MAIKA (Phase 4, chưa cài lên HA thật)
+
+- Panel sidebar **LOA MAIKA** tự đăng ký khi integration setup, không
+  cần tạo dashboard thủ công; frontend vanilla web component, không
+  CDN/phụ thuộc ngoài, light/dark theo theme HA, responsive mobile.
+- Chỉ hiển thị loa/entity thật của `maika_ai` (nhóm theo device);
+  chưa có loa thì hiện trạng thái trống kèm hướng kiểm tra, không dữ
+  liệu giả. Điều khiển thật qua service HA: play/pause/next/previous,
+  volume/mute, tắt/bật microphone, giọng đọc/độ nhạy/phản hồi khi
+  gọi, tên loa/tên khi gọi/địa chỉ, TTS (`maika_ai.speak`), cast URL
+  MP3/AAC (`media_player.play_media`), thử câu lệnh text
+  (`maika_ai.process_voice_text`), làm mới/khởi động lại loa (có xác
+  nhận).
+- Test offline 83/83 PASS (thêm test_panel), JS syntax check PASS.
+  Trạng thái: IMPLEMENTED offline, **chưa push GitHub, chưa cài/kiểm
+  chứng trên HA thật** — chờ anh duyệt rồi mới cập nhật qua HACS.
+
 ## 0.6.0-alpha — Voice-to-Assist: ra lệnh cho loa điều khiển thiết bị nhà
 
 - Cast MP3 public + play/pause đã PASS theo quan sát HA 2026-12-18

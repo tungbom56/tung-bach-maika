@@ -20,6 +20,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .panel import async_register_panel
 from .services import STATIC_URL_PREFIX, async_register_services
 
 from .api import MaikaClient
@@ -45,6 +46,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up services and the built-in chime static files."""
     hass.data.setdefault(DOMAIN, {})
     async_register_services(hass)
+    await async_register_panel(hass)
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(

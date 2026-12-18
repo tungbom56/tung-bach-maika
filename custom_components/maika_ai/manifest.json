@@ -9,7 +9,11 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/tungbom56/tung-bach-maika/issues",
   "name": "Maika AI",
-  "dependencies": ["media_source"],
+  "dependencies": [
+    "frontend",
+    "http",
+    "media_source"
+  ],
   "requirements": [],
-  "version": "0.6.0-alpha"
+  "version": "0.7.0-alpha"
 }
