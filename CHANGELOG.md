@@ -1,6 +1,37 @@
 # Changelog
 
-## 0.7.0-alpha — Sidebar LOA MAIKA (Phase 4, chưa cài lên HA thật)
+## 0.7.1-alpha — Vá nhận câu nói thật (chưa push, chưa cài HA thật)
+
+- Bối cảnh thật 2026-12-18: panel LOA MAIKA 0.7.0-alpha chạy thật
+  trên HA (1 loa, 33 entity, chỉnh volume từ panel PASS, log sạch),
+  nhưng câu nói thật "bật đèn phòng khách" không tới HA (sensor câu
+  lệnh trống) trong khi test text qua Assist bật cả 3 đèn phòng
+  khách thành công. Loa tự trả lời "không thể thực hiện" là phản hồi
+  gốc MAIKA, không tắt được bằng giao thức tài khoản thường.
+- Chấp nhận mọi biến thể frame câu nói: type không phân biệt hoa
+  thường, `rawSpeech`/`raw_speech` ở header hoặc payload (trước đây
+  chỉ nhận đúng `rawSpeech` ở header nên câu nói có thể bị bỏ im
+  lặng).
+- Dedupe frame chỉ theo message id thật (`messageId`/`dialogRequestId`
+  và biến thể gạch dưới); không còn dùng session id hay chính câu nói
+  làm khóa dedupe 120 giây, nên nói lại cùng câu hoặc câu mới trong
+  cùng session không bị nuốt.
+- Đăng ký StartListening (conversation + media_control) theo từng
+  loa/kênh, chỉ đánh dấu xong khi cloud chấp nhận; thất bại thì log
+  cảnh báo và thử lại ở lần refresh kế tiếp thay vì mất mirroring cả
+  phiên stream. Handshake mới đăng ký lại.
+- Log info khi nhận câu nói thật (không ghi nội dung câu), log khi
+  bỏ qua vì trùng/echo, sensor kết quả ghi cả trường hợp skipped;
+  diagnostics thêm bộ đếm stream/voice/listening đã che nhạy cảm để
+  lần test thật sau phân biệt được "frame không tới" với "tới nhưng
+  bị bỏ qua".
+- Panel: hàng Wi-Fi luôn hiện — SSID thật nếu cloud cấp, nếu không
+  ghi rõ đã kết nối/chưa có dữ liệu từ MAIKA thay vì biến mất.
+- Test offline thêm test_voice_frame (9 test). Trạng thái:
+  IMPLEMENTED offline, **chưa push GitHub, chưa cài/kiểm chứng trên
+  HA thật** — chờ anh duyệt push + cập nhật rồi nói lại câu thật.
+
+## 0.7.0-alpha — Sidebar LOA MAIKA (Phase 4, đã cài/kiểm chứng HA thật 2026-12-18)
 
 - Panel sidebar **LOA MAIKA** tự đăng ký khi integration setup, không
   cần tạo dashboard thủ công; frontend vanilla web component, không

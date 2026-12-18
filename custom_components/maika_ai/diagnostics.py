@@ -41,6 +41,7 @@ def build_diagnostics(
             "account": coordinator.client.masked_login,
             "token_present": coordinator.client.has_token,
             "user_id_present": coordinator.client.user_id is not None,
+            "stream": coordinator.stream_diagnostics(),
             **coordinator.store.redacted(),
         }
     return payload

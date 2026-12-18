@@ -1,4 +1,4 @@
-"""Sidebar panel LOA MAIKA (Phase 4, 0.7.0-alpha).
+"""Sidebar panel LOA MAIKA (Phase 4, 0.7.1-alpha).
 
 Registers a custom panel automatically during ``async_setup`` so the
 user never has to create a dashboard by hand. The frontend is a

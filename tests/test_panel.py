@@ -1,4 +1,4 @@
-"""0.7.0-alpha sidebar panel LOA MAIKA tests (offline only).
+"""0.7.1-alpha sidebar panel LOA MAIKA tests (offline only).
 
 Stdlib-only: panel.py imports Home Assistant, so these tests check
 the packaging contract by reading sources, like test_scaffold.py.
@@ -35,7 +35,7 @@ class PanelTest(unittest.TestCase):
 
     def test_manifest_frontend_dependencies(self) -> None:
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.7.0-alpha")
+        self.assertEqual(manifest["version"], "0.7.1-alpha")
         for dep in ("frontend", "http"):
             self.assertIn(dep, manifest["dependencies"])
 
@@ -51,6 +51,9 @@ class PanelTest(unittest.TestCase):
         # No external resources (LOCAL FIRST).
         self.assertNotIn("http://cdn", js)
         self.assertNotIn("https://cdn", js)
+        # Wi-Fi row is honest when the cloud gives no SSID.
+        self.assertIn("Chưa có dữ liệu từ MAIKA", js)
+        self.assertIn("binary_sensor:wifi_connected", js)
 
 
 if __name__ == "__main__":

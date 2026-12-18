@@ -339,7 +339,17 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         self.store = SpeakerStore()
         self.voices: list[dict[str, Any]] = []
         self._voices_fetched_at = 0.0
-        self._listening_registered = False
+        # Listening registration is tracked per (serial, kind) and only
+        # marked done after the cloud accepts StartListening; a failed
+        # registration is retried on the next poll instead of silently
+        # losing voice mirroring for the whole stream session (the
+        # 2026-12-18 "bật đèn phòng khách" utterance never reached HA).
+        self._listening_done: set[tuple[str, str]] = set()
+        self._listening_pending: set[tuple[str, str]] = set()
+        self.listening_failures = 0
+        self.stream_frames = 0
+        self.voice_frames = 0
+        self.last_voice_frame_at: float | None = None
         self.last_voice_command: dict[str, dict[str, Any]] = {}
         self._seen_voice_messages: dict[str, float] = {}
         client.on_frame = self._on_stream_frame
@@ -418,25 +428,69 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             _LOGGER.debug("Background MAIKA command failed: %s", err)
 
     def _async_register_listening(self) -> None:
-        """Register conversation/media mirroring once per stream session."""
-        if self._listening_registered or not self.client.stream_connected.is_set():
+        """Register conversation/media mirroring for this stream session.
+
+        Called on handshake and on every poll; registrations already
+        accepted by the cloud are skipped, failed ones are retried.
+        """
+        if not self.client.stream_connected.is_set():
             return
         if getattr(self, "hass", None) is None or not self.store.speakers:
             return
-        self._listening_registered = True
         for serial in self.store.speakers:
             for kind in ("conversation", "media_control"):
+                key = (serial, kind)
+                if key in self._listening_done or key in self._listening_pending:
+                    continue
+                self._listening_pending.add(key)
                 self.hass.async_create_task(
-                    self._async_safe(self.client.async_start_listening(serial, kind))
+                    self._async_start_listening(serial, kind)
                 )
+
+    async def _async_start_listening(self, serial: str, kind: str) -> None:
+        key = (serial, kind)
+        try:
+            await self.client.async_start_listening(serial, kind)
+        except Exception as err:  # noqa: BLE001 - retry on next poll
+            self.listening_failures += 1
+            _LOGGER.warning(
+                "MAIKA StartListening (%s) failed, will retry on next "
+                "refresh: %s",
+                kind,
+                err,
+            )
+        else:
+            self._listening_done.add(key)
+            _LOGGER.info("MAIKA listening registered (%s)", kind)
+        finally:
+            self._listening_pending.discard(key)
+
+    def stream_diagnostics(self) -> dict[str, Any]:
+        """Redacted push-stream/voice counters for diagnostics."""
+        return {
+            "stream_connected": self.client.stream_connected.is_set(),
+            "stream_frames": self.stream_frames,
+            "voice_frames": self.voice_frames,
+            "last_voice_frame_at": self.last_voice_frame_at,
+            "listening_registered": sorted(
+                kind for _serial, kind in self._listening_done
+            ),
+            "listening_pending": sorted(
+                kind for _serial, kind in self._listening_pending
+            ),
+            "listening_failures": self.listening_failures,
+            "voice_assist_enabled": self.voice_assist_enabled,
+        }
 
     # -------------------------------------------------------- push stream
     def _on_stream_frame(self, frame: dict[str, Any]) -> None:
+        self.stream_frames += 1
         header = frame.get("header")
         if not isinstance(header, dict):
             # Handshake frame: (re)register mirroring for this session.
             if frame.get("session_id"):
-                self._listening_registered = False
+                self._listening_done.clear()
+                self._listening_pending.clear()
                 self._async_register_listening()
             return
         payload = frame.get("payload") if isinstance(frame.get("payload"), dict) else {}
@@ -450,39 +504,80 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
                     self.data = self.store.speakers
                     self.async_update_listeners()
             return
-        if header.get("type") == "speakerConversationResponse":
-            text = header.get("rawSpeech")
-            if not isinstance(text, str) or not text.strip():
-                return
-            message_id = str(
-                header.get("messageId") or header.get("sessionId") or text
+        if str(header.get("type", "")).casefold() != "speakerconversationresponse":
+            return
+        # The recognized sentence has been seen as rawSpeech and as
+        # raw_speech, in the header or the payload; accept every
+        # variant instead of dropping the utterance silently.
+        text = None
+        for source in (header, payload):
+            for key in ("rawSpeech", "raw_speech"):
+                value = source.get(key)
+                if isinstance(value, str) and value.strip():
+                    text = value.strip()
+                    break
+            if text:
+                break
+        if not text:
+            _LOGGER.warning(
+                "MAIKA voice frame without recognized text "
+                "(header keys: %s)",
+                sorted(header),
             )
-            now = time.monotonic()
-            self._seen_voice_messages = {
-                key: seen
-                for key, seen in self._seen_voice_messages.items()
-                if now - seen < 120
-            }
+            return
+        # Dedupe only on a real per-message id. A session id can repeat
+        # across turns and the sentence itself can legitimately be
+        # repeated, so neither may suppress a new command; the
+        # VoiceGuard still collapses mirror duplicates within 8 s.
+        message_id = None
+        for source in (header, payload):
+            for key in (
+                "messageId",
+                "message_id",
+                "dialogRequestId",
+                "dialog_request_id",
+            ):
+                if source.get(key):
+                    message_id = str(source[key])
+                    break
+            if message_id:
+                break
+        now = time.monotonic()
+        self._seen_voice_messages = {
+            key: seen
+            for key, seen in self._seen_voice_messages.items()
+            if now - seen < 120
+        }
+        if message_id is not None:
             if message_id in self._seen_voice_messages:
                 return
             self._seen_voice_messages[message_id] = now
-            serial = self._serial_from_frame(header, payload)
-            info = {"text": text.strip(), "time": time.time()}
-            if serial:
-                self.last_voice_command[serial] = info
-            _LOGGER.debug("MAIKA voice command mirrored from speaker")
-            if getattr(self, "hass", None) is not None:
-                self.hass.bus.async_fire(
-                    "maika_ai_voice_command",
-                    {"device_id": serial, "text": text.strip()},
-                )
-                if self.voice_assist_enabled:
-                    self.hass.async_create_task(
-                        self.async_process_voice_text(
-                            serial, text.strip(), source="speaker"
-                        )
+        self.voice_frames += 1
+        self.last_voice_frame_at = time.time()
+        serial = self._serial_from_frame(header, payload)
+        info = {"text": text, "time": time.time()}
+        if serial:
+            self.last_voice_command[serial] = info
+        # Info level (without the sentence itself) so a real test is
+        # visible in the HA log: frame arrived vs never arrived is the
+        # first thing to know when a spoken command does nothing.
+        _LOGGER.info(
+            "MAIKA voice command received from speaker "
+            "(assist_enabled=%s)",
+            self.voice_assist_enabled,
+        )
+        if getattr(self, "hass", None) is not None:
+            self.hass.bus.async_fire(
+                "maika_ai_voice_command",
+                {"device_id": serial, "text": text},
+            )
+            if self.voice_assist_enabled:
+                self.hass.async_create_task(
+                    self.async_process_voice_text(
+                        serial, text, source="speaker"
                     )
-            self.async_update_listeners()
+                )
+        self.async_update_listeners()
 
     def _serial_from_frame(
         self, header: dict[str, Any], payload: dict[str, Any]
@@ -539,6 +634,7 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
                 return result
         if source == "speaker" and not self.voice_assist_enabled:
             result["skipped"] = "disabled"
+            self._record_voice_result(serial, result)
             return result
         command = strip_keyword(text, self.voice_keyword)
         if command is None:
@@ -550,7 +646,8 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             reason = self._voice_guard.check(serial, command)
             if reason:
                 result["skipped"] = reason
-                _LOGGER.debug("MAIKA voice command skipped (%s)", reason)
+                _LOGGER.info("MAIKA voice command skipped (%s)", reason)
+                self._record_voice_result(serial, result)
                 return result
         action = parse_local_rule(command) if self.voice_local_rules else None
         try:

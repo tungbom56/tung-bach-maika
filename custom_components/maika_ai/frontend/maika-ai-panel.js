@@ -1,4 +1,4 @@
-/* LOA MAIKA — sidebar panel for Maika AI (0.7.0-alpha).
+/* LOA MAIKA — sidebar panel for Maika AI (0.7.1-alpha).
  * Dependency-free web component. Reads ONLY real maika_ai entities
  * from hass.states / hass.entities and calls real HA services.
  * No simulated speaker data: no entity -> honest empty state.
@@ -164,7 +164,10 @@ class MaikaAiPanel extends HTMLElement {
         </section>
         <section class="card"><h3>Trạng thái nhanh</h3>
           ${row("Trực tuyến", isOnline ? "Có" : "Không")}
-          ${row("Wi-Fi", val(this._st(sp, "sensor:wifi_ssid")))}
+          ${row("Wi-Fi", val(this._st(sp, "sensor:wifi_ssid")) ||
+            (yn(this._st(sp, "binary_sensor:wifi_connected")) === "Có"
+              ? "Đã kết nối (cloud chưa cấp tên mạng)"
+              : "Chưa có dữ liệu từ MAIKA"))}
           ${row("Cường độ Wi-Fi", val(this._st(sp, "sensor:wifi_signal")))}
           ${row("Phát nhạc", stateLabel)}
           ${row("Sẵn sàng cuộc gọi", yn(this._st(sp, "binary_sensor:available_to_call")))}
