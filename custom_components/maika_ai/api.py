@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import codecs
 import json
 import logging
 import time
@@ -57,6 +58,81 @@ _LOGGER = logging.getLogger(__name__)
 REQUEST_TIMEOUT_SECONDS = 30.0
 MAX_CONNECTION_RETRIES = 2
 RETRY_BACKOFF_SECONDS = 1.0
+
+# Push stream (GET {chatbot}/connect): long-lived response carrying
+# framed JSON events. Live playback/volume and mirrored conversation
+# text arrive here, not in the REST device record -- the record was
+# observed on the real speaker to lag minutes behind SetVolume and to
+# never confirm cast playback (2026-12-17/18), so cast verification
+# must use this channel (GetDeviceInfo answered over /connect).
+FRAME_START = "$START_JSON"
+FRAME_END = "$END_JSON"
+MAX_STREAM_BUFFER = 1024 * 1024
+_WRAPPER_KEYS = ("directive", "event", "message", "response", "data")
+
+
+def extract_frames(buffer: str) -> tuple[list[dict[str, Any]], str]:
+    """Split framed JSON events out of a stream text buffer (pure)."""
+    frames: list[dict[str, Any]] = []
+    while True:
+        start = buffer.find(FRAME_START)
+        if start < 0:
+            buffer = buffer[-len(FRAME_START):] if len(buffer) > len(FRAME_START) else buffer
+            break
+        end = buffer.find(FRAME_END, start + len(FRAME_START))
+        if end < 0:
+            buffer = buffer[start:]
+            break
+        raw = buffer[start + len(FRAME_START):end].strip()
+        buffer = buffer[end + len(FRAME_END):]
+        if not raw:
+            continue
+        try:
+            frame = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(frame, dict):
+            frames.append(frame)
+    if len(buffer) > MAX_STREAM_BUFFER:
+        buffer = buffer[-MAX_STREAM_BUFFER:]
+    return frames, buffer
+
+
+def unwrap_directive(frame: dict[str, Any]) -> dict[str, Any]:
+    """Find the first nested object carrying a ``header`` dict (pure)."""
+    pending: list[dict[str, Any]] = [frame]
+    while pending:
+        candidate = pending.pop(0)
+        if isinstance(candidate.get("header"), dict):
+            return candidate
+        for key in _WRAPPER_KEYS:
+            nested = candidate.get(key)
+            if isinstance(nested, dict):
+                pending.append(nested)
+            elif isinstance(nested, list):
+                pending.extend(item for item in nested if isinstance(item, dict))
+    return frame
+
+
+def find_device_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Locate the nested device record inside a stream payload (pure)."""
+    pending: list[Any] = [payload]
+    while pending:
+        candidate = pending.pop(0)
+        if not isinstance(candidate, dict):
+            continue
+        if any(
+            key in candidate
+            for key in ("device_id", "deviceId", "serial_number", "serialNumber")
+        ):
+            return candidate
+        for key in ("device", "deviceInfo", "device_info", "speaker", "data"):
+            nested = candidate.get(key)
+            if isinstance(nested, dict):
+                pending.append(nested)
+            elif isinstance(nested, list):
+                pending.extend(nested)
+    return payload
 
 
 class MaikaError(Exception):
@@ -119,6 +195,9 @@ class MaikaClient:
         self._token_until = 0.0
         self.user_id: int | None = None
         self._auth_lock = asyncio.Lock()
+        self._stopping = False
+        self.stream_connected = asyncio.Event()
+        self.on_frame: Callable[[dict[str, Any]], None] | None = None
 
     @property
     def masked_login(self) -> str:
@@ -452,20 +531,32 @@ class MaikaClient:
         }
 
     async def async_send_command(
-        self, name: str, namespace: str, payload: dict[str, Any]
+        self,
+        name: str,
+        namespace: str,
+        payload: dict[str, Any],
+        *,
+        dialog_request_id: bool = True,
     ) -> None:
-        """Send one speaker command; raise a clear error on failure."""
-        meta = {
-            "event": {
-                "header": {
-                    "dialogRequestId": str(uuid4()),
-                    "messageId": f"messageId-{uuid4()}",
-                    "name": name,
-                    "namespace": namespace,
-                },
-                "payload": payload,
+        """Send one speaker command; raise a clear error on failure.
+
+        ``dialog_request_id=False`` omits ``dialogRequestId`` from the
+        outer header. CommandHandOver is sent that way by both
+        reference implementations (outer header is exactly
+        messageId/name/namespace; the dialog id lives only in the
+        inner AudioPlayer eventHeader), so cast matches it exactly.
+        """
+        header: dict[str, Any] = {}
+        if dialog_request_id:
+            header["dialogRequestId"] = str(uuid4())
+        header.update(
+            {
+                "messageId": f"messageId-{uuid4()}",
+                "name": name,
+                "namespace": namespace,
             }
-        }
+        )
+        meta = {"event": {"header": header, "payload": payload}}
         for attempt in (0, 1):
             await self._ensure_auth()
             status, result = await self._raw_request(
@@ -552,6 +643,27 @@ class MaikaClient:
                 },
                 "toDeviceId": [serial],
             },
+            dialog_request_id=False,
+        )
+
+    async def async_start_listening(
+        self, serial: str, kind: str = "conversation"
+    ) -> None:
+        """Ask the cloud to mirror speaker events to this client.
+
+        kind="conversation" mirrors recognized speech text;
+        kind="media_control" mirrors playback events. Registration is
+        per /connect session and must be repeated after reconnect.
+        """
+        await self.async_send_command(
+            "StartListening", "Conversation", {"deviceId": serial, "type": kind}
+        )
+
+    async def async_stop_listening(
+        self, serial: str, kind: str = "conversation"
+    ) -> None:
+        await self.async_send_command(
+            "StopListening", "Conversation", {"deviceId": serial, "type": kind}
         )
 
     async def async_reboot(self, serial: str) -> None:
@@ -568,6 +680,85 @@ class MaikaClient:
                 "fields": "current_playback,volume,latest_playlist,device_id,mute",
             },
         )
+
+    # ---------------------------------------------------------- push stream
+    def _connect_headers(self) -> dict[str, str]:
+        """Headers for GET /connect (command headers minus meta/user)."""
+        headers = self._command_headers({})
+        headers.pop("meta", None)
+        headers.pop("client-version", None)
+        headers.pop("user-id", None)
+        return headers
+
+    def stop(self) -> None:
+        """Stop the push-stream loop (entry unload)."""
+        self._stopping = True
+        self.stream_connected.clear()
+
+    def _handle_frame(self, frame: dict[str, Any]) -> None:
+        if frame.get("session_id") or (
+            "connected" in frame and isinstance(frame.get("header"), dict)
+        ):
+            self.stream_connected.set()
+        if self.on_frame is not None:
+            try:
+                self.on_frame(unwrap_directive(frame))
+            except Exception:  # noqa: BLE001 - a bad frame must not kill the stream
+                _LOGGER.exception("Error handling MAIKA stream frame")
+
+    async def async_listen_forever(self) -> None:
+        """Maintain the /connect push stream with backoff reconnect.
+
+        Frames are delivered to ``on_frame`` (already unwrapped). The
+        access token is only ever in the Authorization header, never
+        logged. A 401 drops auth so the next attempt logs in again.
+        """
+        try:
+            import aiohttp
+
+            timeout: Any = aiohttp.ClientTimeout(
+                total=None, connect=30, sock_connect=30, sock_read=180
+            )
+        except ImportError:  # offline tests inject a fake session
+            timeout = None
+        delay = 1.0
+        while not self._stopping:
+            try:
+                self.stream_connected.clear()
+                await self._ensure_auth()
+                request = self._session.get(
+                    f"{self._chatbot_base_url}/connect",
+                    headers=self._connect_headers(),
+                    timeout=timeout,
+                )
+                async with request as resp:
+                    if resp.status == 401:
+                        self._drop_auth()
+                        raise MaikaAuthError("MAIKA stream auth expired")
+                    if resp.status >= 400:
+                        raise MaikaConnectionError(
+                            f"MAIKA stream HTTP {resp.status}", resp.status
+                        )
+                    delay = 1.0
+                    buffer = ""
+                    decoder = codecs.getincrementaldecoder("utf-8")(
+                        errors="replace"
+                    )
+                    async for chunk in resp.content.iter_any():
+                        if self._stopping:
+                            return
+                        buffer += decoder.decode(chunk)
+                        frames, buffer = extract_frames(buffer)
+                        for frame in frames:
+                            self._handle_frame(frame)
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001 - reconnect loop
+                _LOGGER.debug("MAIKA stream disconnected: %s", err)
+            self.stream_connected.clear()
+            if not self._stopping:
+                await self._sleep(delay)
+                delay = min(delay * 2, 60.0)
 
     # -------------------------------------------------------------- settings
     async def async_update_speaker(

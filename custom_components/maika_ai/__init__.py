@@ -80,6 +80,12 @@ async def async_setup_entry(
         raise ConfigEntryNotReady(str(err)) from err
     entry.runtime_data = coordinator
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    # Live state + mirrored voice text arrive over the /connect push
+    # stream; without it cast playback cannot be confirmed (the REST
+    # record lags). Cancelled automatically on entry unload.
+    entry.async_create_background_task(
+        hass, client.async_listen_forever(), f"{DOMAIN}_stream"
+    )
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _LOGGER.info(
@@ -105,5 +111,6 @@ async def async_unload_entry(
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        entry.runtime_data.client.stop()
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     return unloaded

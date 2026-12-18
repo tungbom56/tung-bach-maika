@@ -428,7 +428,9 @@ def voice_code(speaker: Speaker) -> str | None:
 
 
 def _playback_dict(speaker: Speaker) -> dict[str, Any]:
-    for key in ("local_media_info", "current_playback"):
+    # Live push state (current_playback) wins over the REST record's
+    # local_media_info, which lags and would mask real playback.
+    for key in ("current_playback", "local_media_info"):
         value = speaker.attributes.get(key)
         if isinstance(value, dict) and value:
             return value

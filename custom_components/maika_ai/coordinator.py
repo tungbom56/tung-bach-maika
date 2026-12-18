@@ -21,7 +21,12 @@ from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
-from .api import MaikaAuthError, MaikaClient, MaikaError
+from .api import (
+    MaikaAuthError,
+    MaikaClient,
+    MaikaError,
+    find_device_payload,
+)
 from .const import (
     CONF_CHIME_ENABLED,
     CONF_MEDIA_BASE_URL,
@@ -87,6 +92,7 @@ class SpeakerStore:
         self._now = now_fn
         # serial -> {volume, muted, expires, warned}
         self._pending_volume: dict[str, dict[str, Any]] = {}
+        self._live: dict[str, dict[str, Any]] = {}
         self.speakers: dict[str, Speaker] = {}
         self.last_result: DiscoveryResult | None = None
         self.last_empty_result: DiscoveryResult | None = None
@@ -137,6 +143,10 @@ class SpeakerStore:
             serial: self._reconcile_pending(speaker)
             for serial, speaker in result.speakers.items()
         }
+        # Live push fields survive REST polls (the record lags).
+        for serial, live in self._live.items():
+            if serial in self.speakers and live:
+                self.apply_live(serial, live)
         if new:
             _LOGGER.info("MAIKA discovery found %s new speaker(s)", len(new))
             for callback in list(self._new_callbacks):
@@ -185,6 +195,37 @@ class SpeakerStore:
             polled,
         )
         return speaker
+
+    # Fields the push stream reports live; they win over the REST
+    # record, which was observed to lag far behind real state.
+    LIVE_FIELDS = ("volume", "mute", "current_playback", "latest_playlist")
+
+    def apply_live(self, serial: str, fields: dict[str, Any]) -> Speaker | None:
+        """Merge push-stream live fields into a known speaker.
+
+        A live volume is cloud-confirmed, so it also clears any
+        pending-volume hold. Unknown serials are ignored (discovery
+        owns speaker creation).
+        """
+        current = self.speakers.get(serial)
+        if current is None:
+            return None
+        live = {
+            key: sanitize(fields[key])
+            for key in self.LIVE_FIELDS
+            if key in fields
+        }
+        if not live:
+            return current
+        self._live.setdefault(serial, {}).update(live)
+        if "volume" in live:
+            self._pending_volume.pop(serial, None)
+        merged = {**current.attributes, **live, "device_id": serial}
+        updated = normalize_speaker(merged) or replace(
+            current, attributes=merged
+        )
+        self.speakers[serial] = updated
+        return updated
 
     def pending_volume(self, serial: str) -> dict[str, Any] | None:
         """Current unconfirmed commanded volume, for diagnostics/tests."""
@@ -260,6 +301,10 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         self.store = SpeakerStore()
         self.voices: list[dict[str, Any]] = []
         self._voices_fetched_at = 0.0
+        self._listening_registered = False
+        self.last_voice_command: dict[str, dict[str, Any]] = {}
+        self._seen_voice_messages: dict[str, float] = {}
+        client.on_frame = self._on_stream_frame
 
     @property
     def voice_options(self) -> list[str]:
@@ -318,7 +363,94 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(str(err)) from err
         speakers = self.store.apply(result)
         await self._async_refresh_voices()
+        # Ask each speaker to push live volume/playback over /connect;
+        # the REST record alone lags too far behind to trust.
+        if getattr(self, "hass", None) is not None:
+            for serial in speakers:
+                self.hass.async_create_task(
+                    self._async_safe(self.client.async_request_device_info(serial))
+                )
+            self._async_register_listening()
         return speakers
+
+    async def _async_safe(self, coro: Any) -> None:
+        try:
+            await coro
+        except MaikaError as err:
+            _LOGGER.debug("Background MAIKA command failed: %s", err)
+
+    def _async_register_listening(self) -> None:
+        """Register conversation/media mirroring once per stream session."""
+        if self._listening_registered or not self.client.stream_connected.is_set():
+            return
+        if getattr(self, "hass", None) is None or not self.store.speakers:
+            return
+        self._listening_registered = True
+        for serial in self.store.speakers:
+            for kind in ("conversation", "media_control"):
+                self.hass.async_create_task(
+                    self._async_safe(self.client.async_start_listening(serial, kind))
+                )
+
+    # -------------------------------------------------------- push stream
+    def _on_stream_frame(self, frame: dict[str, Any]) -> None:
+        header = frame.get("header")
+        if not isinstance(header, dict):
+            # Handshake frame: (re)register mirroring for this session.
+            if frame.get("session_id"):
+                self._listening_registered = False
+                self._async_register_listening()
+            return
+        payload = frame.get("payload") if isinstance(frame.get("payload"), dict) else {}
+        name = str(header.get("name", ""))
+        namespace = str(header.get("namespace", ""))
+        if name.lower() == "deviceinfo" and namespace.lower() == "clientinformation":
+            record = find_device_payload(payload)
+            speaker = normalize_speaker(record)
+            if speaker is not None:
+                if self.store.apply_live(speaker.device_id, speaker.attributes):
+                    self.data = self.store.speakers
+                    self.async_update_listeners()
+            return
+        if header.get("type") == "speakerConversationResponse":
+            text = header.get("rawSpeech")
+            if not isinstance(text, str) or not text.strip():
+                return
+            message_id = str(
+                header.get("messageId") or header.get("sessionId") or text
+            )
+            now = time.monotonic()
+            self._seen_voice_messages = {
+                key: seen
+                for key, seen in self._seen_voice_messages.items()
+                if now - seen < 120
+            }
+            if message_id in self._seen_voice_messages:
+                return
+            self._seen_voice_messages[message_id] = now
+            serial = self._serial_from_frame(header, payload)
+            info = {"text": text.strip(), "time": time.time()}
+            if serial:
+                self.last_voice_command[serial] = info
+            _LOGGER.debug("MAIKA voice command mirrored from speaker")
+            if getattr(self, "hass", None) is not None:
+                self.hass.bus.async_fire(
+                    "maika_ai_voice_command",
+                    {"device_id": serial, "text": text.strip()},
+                )
+            self.async_update_listeners()
+
+    def _serial_from_frame(
+        self, header: dict[str, Any], payload: dict[str, Any]
+    ) -> str | None:
+        for source in (header, payload, find_device_payload(payload)):
+            for key in ("device_id", "deviceId", "serial_number", "serialNumber"):
+                value = source.get(key)
+                if value and str(value) in self.store.speakers:
+                    return str(value)
+        if len(self.store.speakers) == 1:
+            return next(iter(self.store.speakers))
+        return None
 
 
     # ------------------------------------------------------ Phase 3 audio
@@ -353,21 +485,36 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             task.add_done_callback(self._cast_tasks.discard)
 
     async def _async_verify_cast(self, serial: str, url: str) -> None:
-        from .models import playback_status
+        """Confirm cast playback from live push state, not the REST record.
 
-        for delay in (4, 6):
+        The REST device record was observed (2026-12-17/18, chime, TTS
+        and a long public MP3) to never reflect cast playback, while
+        GetDeviceInfo answers over /connect carry current_playback.
+        So: request device info a few times, judge the live fields,
+        and send one Resume only when the speaker reports this URL
+        loaded but paused. Nothing is faked when unconfirmed.
+        """
+        from .models import media_metadata, playback_status
+
+        for delay in (2.5, 4.0, 6.0):
             await asyncio.sleep(delay)
-            try:
-                await self.async_request_refresh()
-            except Exception:  # verification is best-effort
-                _LOGGER.debug("MAIKA cast verification refresh failed", exc_info=True)
-                return
+            await self._async_safe(self.client.async_request_device_info(serial))
+            await asyncio.sleep(1.5)
             speaker = self.store.speakers.get(serial)
-            status = playback_status(speaker) if speaker else None
+            if speaker is None:
+                continue
+            playback = speaker.attributes.get("current_playback")
+            if not isinstance(playback, dict) or not playback:
+                continue
+            status = playback_status(speaker)
             if status == "playing":
-                _LOGGER.debug("MAIKA cast confirmed playing on %s", serial)
+                _LOGGER.debug("MAIKA cast confirmed playing (live state)")
                 return
-            if status == "paused":
+            loaded_url = media_metadata(speaker).get("source")
+            attrs = (playback.get("payload") or {}).get("playbackAttributes") or {}
+            if isinstance(attrs, dict) and attrs.get("url"):
+                loaded_url = attrs["url"]
+            if status == "paused" and loaded_url == url:
                 _LOGGER.info(
                     "MAIKA speaker loaded cast URL but is paused; sending Resume"
                 )
@@ -377,10 +524,12 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
                     _LOGGER.warning("MAIKA Resume after cast failed: %s", err)
                 return
         _LOGGER.warning(
-            "MAIKA cast sent but playback not confirmed by cloud record "
-            "for %s (speaker may be unable to fetch the URL from its "
-            "network, or the record lags); state left unconfirmed",
+            "MAIKA cast sent but live playback not confirmed for speaker "
+            "%s (stream_connected=%s); the speaker may be unable to "
+            "fetch the URL, or the cloud did not hand the command over. "
+            "State left unconfirmed",
             serial,
+            self.client.stream_connected.is_set(),
         )
 
     async def async_announce(

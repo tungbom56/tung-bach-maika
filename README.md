@@ -8,7 +8,7 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 
 - Domain: `maika_ai`
 - Sidebar dự kiến: **LOA MAIKA**
-- Phiên bản hiện tại: `0.5.0-alpha` (Phase 3 — Audio: cast + TTS + âm báo)
+- Phiên bản hiện tại: `0.5.1-alpha` (Phase 3 — Audio: cast + TTS + âm báo + push stream)
 - Trước đây: **TÙNG BÁCH MAIKA**, domain `tung_bach_maika`. Từ
   0.4.0-alpha integration đổi tên thành **Maika AI**, domain
   `maika_ai` theo yêu cầu của chủ dự án (2026-12-17). Repository
@@ -51,6 +51,15 @@ thức để đối chiếu tính năng (ghi nhận ở cuối trang).
 > 23:27–23:29 với 0.4.1-alpha. Giao thức không có lệnh Stop gốc nên
 > Stop gửi Pause; trường `mute` của loa là tắt microphone vật lý, còn
 > mute âm lượng là volume 0 + khôi phục mức cũ.
+>
+> **0.5.1-alpha** sửa chẩn đoán cast sau thử loa thật 2026-12-17/18
+> (chime/TTS/MP3 public gửi không lỗi nhưng không xác nhận phát):
+> envelope CommandHandOver khớp đúng hai implementation tham khảo
+> (header ngoài không có dialogRequestId), thêm listener push
+> `/connect` + StartListening conversation/media_control, xác chứng
+> cast qua GetDeviceInfo live thay vì bản ghi REST chậm, câu nói từ
+> loa phát event `maika_ai_voice_command` (nền voice-to-Assist).
+> Cast vẫn **chưa xác nhận phát thật**, cần thử lại trên loa.
 >
 > **0.5.0-alpha (Phase 3 Audio)** thêm cast (URL MP3/AAC/WAV/radio,
 > media-source/Media Browser của HA), TTS qua provider HA đã cấu hình

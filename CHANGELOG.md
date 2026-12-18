@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.1-alpha — Chẩn đoán/sửa cast không xác nhận phát + push stream
+
+- **Bằng chứng thật**: chime LAN + TTS Wyoming 2026-12-17 23:39 và
+  cast MP3 public dài (SoundHelix) 2026-12-18 09:59 đều gửi không
+  lỗi giao diện nhưng media_player vẫn idle, log "cast sent but
+  playback not confirmed". Không phải riêng lỗi tải URL LAN.
+- Đối chiếu từng khóa JSON với hai repo tham khảo: khác biệt duy nhất
+  của envelope là header ngoài CommandHandOver của mình thừa
+  `dialogRequestId` (cả hai reference chỉ có messageId/name/
+  namespace; dialog id chỉ ở eventHeader AudioPlayer bên trong).
+  Đã bỏ cho khớp chính xác. Định danh `toDeviceId=[serial]` đúng
+  trường `device_id`, cùng định danh SetVolume đã tới cloud.
+- Nguyên nhân khả thi lớn hơn: mình chưa có listener push
+  `/connect` và chưa đăng ký StartListening, trong khi reference
+  nhận trạng thái live/câu nói qua kênh này và xác chứng cast bằng
+  GetDeviceInfo trả về qua push. Bản ghi REST chậm (volume cloud vẫn
+  báo 80 sau SetVolume 48) nên xác chứng qua REST không đáng tin.
+- Đã thêm: listener `/connect` reconnect backoff, handshake đăng ký
+  StartListening conversation + media_control, merge live fields
+  (volume/mute/current_playback/latest_playlist) thắng bản ghi REST
+  và sống qua poll, mỗi poll xin GetDeviceInfo, xác chứng cast qua
+  live state (Resume chỉ khi URL đã nạp mà paused), câu nói từ loa
+  phát event `maika_ai_voice_command` (nền voice-to-Assist, chưa
+  chuyển Assist). Token không ghi log.
+- Test offline 61/61 PASS (thêm test_cast_fix: khóa envelope chính
+  xác, frame push, live merge). **Chưa tuyên bố cast đã phát** —
+  cần cập nhật HA thật, thử lại MP3 public + nghe xác nhận.
+
 ## 0.5.0-alpha — Phase 3 Audio: cast + TTS + âm báo (chưa kiểm chứng loa thật)
 
 - Gate 2 volume/mute **PASS theo quan sát HA** 2026-12-17 23:27–23:29
