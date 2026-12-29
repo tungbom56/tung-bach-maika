@@ -161,8 +161,18 @@ class SpeakerStore:
             serial: self._reconcile_pending(speaker)
             for serial, speaker in result.speakers.items()
         }
+        # Prune per-speaker caches for speakers gone from discovery so
+        # stale live/pending state cannot resurrect or leak, and drop
+        # live playback for speakers discovery now reports offline --
+        # never keep showing "playing" for an offline speaker.
+        for cache in (self._live, self._pending_volume):
+            for serial in [s for s in cache if s not in self.speakers]:
+                del cache[serial]
+        for serial, speaker in self.speakers.items():
+            if speaker.online is False:
+                self._live.pop(serial, None)
         # Live push fields survive REST polls (the record lags).
-        for serial, live in self._live.items():
+        for serial, live in list(self._live.items()):
             if serial in self.speakers and live:
                 self.apply_live(serial, live)
         if new:
@@ -336,6 +346,13 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         self.last_voice_result: dict[str, dict[str, Any]] = {}
         self._announce_locks: dict[str, asyncio.Lock] = {}
         self._cast_tasks: set[asyncio.Task] = set()
+        # Every background task the coordinator spawns is tracked here
+        # and cancelled on entry unload (async_cancel_background_tasks), so no task
+        # keeps sending commands after the integration is removed.
+        self._background_tasks: set[asyncio.Task] = set()
+        self._verify_volume_task: asyncio.Task | None = None
+        self._device_info_pending: set[str] = set()
+        self._shutting_down = False
         self.store = SpeakerStore()
         self.voices: list[dict[str, Any]] = []
         self._voices_fetched_at = 0.0
@@ -353,6 +370,32 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         self.last_voice_command: dict[str, dict[str, Any]] = {}
         self._seen_voice_messages: dict[str, float] = {}
         client.on_frame = self._on_stream_frame
+
+    def _spawn(self, coro: Any) -> asyncio.Task | None:
+        """Spawn a tracked background task (cancelled on unload)."""
+        if self._shutting_down or getattr(self, "hass", None) is None:
+            coro.close()
+            return None
+        task = self.hass.async_create_task(coro)
+        if task is None:  # defensive: HA always returns a Task
+            return None
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        return task
+
+    async def async_cancel_background_tasks(self) -> None:
+        """Cancel all coordinator background tasks (entry unload)."""
+        self._shutting_down = True
+        tasks = list(self._background_tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._background_tasks.clear()
+        self._cast_tasks.clear()
+        self._verify_volume_task = None
+        self._device_info_pending.clear()
+        self._listening_pending.clear()
 
     @property
     def voice_options(self) -> list[str]:
@@ -379,7 +422,14 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             self.data = self.store.speakers
             self.async_update_listeners()
             if "volume" in changes and getattr(self, "hass", None) is not None:
-                self.hass.async_create_task(self._async_verify_volume())
+                # Debounce: rapid volume changes share one verify poll.
+                if (
+                    self._verify_volume_task is None
+                    or self._verify_volume_task.done()
+                ):
+                    self._verify_volume_task = self._spawn(
+                        self._async_verify_volume()
+                    )
 
     async def _async_verify_volume(self) -> None:
         import asyncio
@@ -415,9 +465,10 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
         # the REST record alone lags too far behind to trust.
         if getattr(self, "hass", None) is not None:
             for serial in speakers:
-                self.hass.async_create_task(
-                    self._async_safe(self.client.async_request_device_info(serial))
-                )
+                if serial in self._device_info_pending:
+                    continue
+                self._device_info_pending.add(serial)
+                self._spawn(self._async_request_device_info(serial))
             self._async_register_listening()
         return speakers
 
@@ -426,6 +477,14 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             await coro
         except MaikaError as err:
             _LOGGER.debug("Background MAIKA command failed: %s", err)
+
+    async def _async_request_device_info(self, serial: str) -> None:
+        try:
+            await self._async_safe(
+                self.client.async_request_device_info(serial)
+            )
+        finally:
+            self._device_info_pending.discard(serial)
 
     def _async_register_listening(self) -> None:
         """Register conversation/media mirroring for this stream session.
@@ -443,9 +502,7 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
                 if key in self._listening_done or key in self._listening_pending:
                     continue
                 self._listening_pending.add(key)
-                self.hass.async_create_task(
-                    self._async_start_listening(serial, kind)
-                )
+                self._spawn(self._async_start_listening(serial, kind))
 
     async def _async_start_listening(self, serial: str, kind: str) -> None:
         key = (serial, kind)
@@ -572,7 +629,7 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
                 {"device_id": serial, "text": text},
             )
             if self.voice_assist_enabled:
-                self.hass.async_create_task(
+                self._spawn(
                     self.async_process_voice_text(
                         serial, text, source="speaker"
                     )
@@ -881,11 +938,10 @@ class MaikaAiCoordinator(DataUpdateCoordinator):
             },
         )
         if getattr(self, "hass", None) is not None:
-            task = self.hass.async_create_task(
-                self._async_verify_cast(serial, url)
-            )
-            self._cast_tasks.add(task)
-            task.add_done_callback(self._cast_tasks.discard)
+            task = self._spawn(self._async_verify_cast(serial, url))
+            if task is not None:
+                self._cast_tasks.add(task)
+                task.add_done_callback(self._cast_tasks.discard)
 
     async def _async_verify_cast(self, serial: str, url: str) -> None:
         """Confirm cast playback from live push state, not the REST record.

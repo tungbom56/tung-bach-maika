@@ -58,6 +58,16 @@ _LOGGER = logging.getLogger(__name__)
 REQUEST_TIMEOUT_SECONDS = 30.0
 MAX_CONNECTION_RETRIES = 2
 RETRY_BACKOFF_SECONDS = 1.0
+RETRY_BACKOFF_MAX_SECONDS = 30.0
+STREAM_RECONNECT_MAX_SECONDS = 60.0
+
+
+def retry_delay(attempt: int) -> float:
+    """Bounded exponential backoff: 1s, 2s, 4s, ... capped (pure)."""
+    return min(
+        RETRY_BACKOFF_SECONDS * (2 ** max(0, attempt)),
+        RETRY_BACKOFF_MAX_SECONDS,
+    )
 
 # Push stream (GET {chatbot}/connect): long-lived response carrying
 # framed JSON events. Live playback/volume and mirrored conversation
@@ -253,7 +263,14 @@ class MaikaClient:
             if self._token is None or time.monotonic() >= self._token_until:
                 await self.async_login()
 
-    def _drop_auth(self) -> None:
+    def _drop_auth(self, expected_token: str | None = None) -> None:
+        """Drop the token, optionally only if it is still the stale one.
+
+        A 401 handler must never erase a newer token another task just
+        obtained by re-logging in (concurrent poll + command race).
+        """
+        if expected_token is not None and self._token != expected_token:
+            return
         self._token = None
         self._token_until = 0.0
 
@@ -313,8 +330,8 @@ class MaikaClient:
                     raise MaikaConnectionError(
                         f"Cannot reach MAIKA cloud ({path})"
                     ) from err
+                await self._sleep(retry_delay(attempt))
                 attempt += 1
-                await self._sleep(RETRY_BACKOFF_SECONDS * attempt)
 
     async def _round_trip(
         self,
@@ -363,12 +380,13 @@ class MaikaClient:
     ) -> tuple[int, Any]:
         """Authenticated request; one re-login + retry on HTTP 401."""
         await self._ensure_auth()
+        used_token = self._token
         status, payload = await self._raw_request(
             method, path, params=params, body=body
         )
         if status == 401:
             _LOGGER.debug("MAIKA token rejected (401); logging in again")
-            self._drop_auth()
+            self._drop_auth(used_token)
             await self._ensure_auth()
             status, payload = await self._raw_request(
                 method, path, params=params, body=body
@@ -559,6 +577,7 @@ class MaikaClient:
         meta = {"event": {"header": header, "payload": payload}}
         for attempt in (0, 1):
             await self._ensure_auth()
+            used_token = self._token
             status, result = await self._raw_request(
                 "POST",
                 "/stream",
@@ -571,7 +590,7 @@ class MaikaClient:
             )
             if status == 401 and attempt == 0:
                 _LOGGER.debug("MAIKA command token rejected; logging in again")
-                self._drop_auth()
+                self._drop_auth(used_token)
                 continue
             break
         if status in (401, 403):
@@ -731,15 +750,18 @@ class MaikaClient:
                     headers=self._connect_headers(),
                     timeout=timeout,
                 )
+                used_token = self._token
                 async with request as resp:
                     if resp.status == 401:
-                        self._drop_auth()
+                        self._drop_auth(used_token)
                         raise MaikaAuthError("MAIKA stream auth expired")
                     if resp.status >= 400:
                         raise MaikaConnectionError(
                             f"MAIKA stream HTTP {resp.status}", resp.status
                         )
-                    delay = 1.0
+                    # Backoff resets only once a real frame arrives: a
+                    # cloud that accepts then instantly drops /connect
+                    # must not cause a 1-second reconnect loop.
                     buffer = ""
                     decoder = codecs.getincrementaldecoder("utf-8")(
                         errors="replace"
@@ -750,6 +772,7 @@ class MaikaClient:
                         buffer += decoder.decode(chunk)
                         frames, buffer = extract_frames(buffer)
                         for frame in frames:
+                            delay = 1.0
                             self._handle_frame(frame)
             except asyncio.CancelledError:
                 raise
@@ -757,8 +780,16 @@ class MaikaClient:
                 _LOGGER.debug("MAIKA stream disconnected: %s", err)
             self.stream_connected.clear()
             if not self._stopping:
-                await self._sleep(delay)
-                delay = min(delay * 2, 60.0)
+                await self._sleep_interruptible(delay)
+                delay = min(delay * 2, STREAM_RECONNECT_MAX_SECONDS)
+
+    async def _sleep_interruptible(self, delay: float) -> None:
+        """Backoff sleep that stop() can cut short (entry unload)."""
+        remaining = delay
+        while remaining > 0 and not self._stopping:
+            step = min(0.5, remaining)
+            await self._sleep(step)
+            remaining -= step
 
     # -------------------------------------------------------------- settings
     async def async_update_speaker(

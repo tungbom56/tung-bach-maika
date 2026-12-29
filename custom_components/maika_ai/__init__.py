@@ -113,6 +113,11 @@ async def async_unload_entry(
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        entry.runtime_data.client.stop()
+        coordinator = getattr(entry, "runtime_data", None)
+        if coordinator is not None:
+            # Cancel coordinator background tasks first so nothing
+            # sends commands after unload, then stop the push stream.
+            await coordinator.async_cancel_background_tasks()
+            coordinator.client.stop()
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     return unloaded

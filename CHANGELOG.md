@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.8.0-beta.1 — GĐ01 audit + GĐ02 core stability (PASS OFFLINE, chưa push/chưa cài HA thật)
+
+- GĐ01 audit toàn repo (checkpoint/README/CHANGELOG/manifest/config
+  flow/platforms/services/frontend/tests): không thấy secret bị commit
+  (token chỉ ở bộ nhớ, mật khẩu chỉ trong config entry, diagnostics
+  đã che), API HA đang dùng đều hiện đại (runtime_data,
+  async_forward_entry_setups, StaticPathConfig) — tương thích tĩnh
+  với Core 2026.11.2 và đích 2026.12.4, chưa chạy hassfest/HACS
+  validation thật. Backup trước sửa:
+  `dist/backups/pre-gd01-gd02-20261229.tar.gz`.
+- Retry HTTP: exponential backoff có trần (1→2→4…→30 giây) thay cho
+  tăng tuyến tính; vẫn giới hạn số lần thử như cũ.
+- Push stream `/connect`: backoff reconnect chỉ reset khi nhận được
+  frame thật (cloud nhận kết nối rồi rớt ngay không còn gây vòng
+  reconnect 1 giây); sleep backoff ngắt được ngay khi unload.
+- Auth: xử lý 401 chỉ xóa đúng token đã bị từ chối, không xóa token
+  mới do task khác vừa login lại (race poll/lệnh đồng thời).
+- Coordinator: mọi task nền (verify volume/cast, GetDeviceInfo,
+  StartListening, voice) được theo dõi và hủy khi unload entry,
+  không còn task gửi lệnh sau khi gỡ integration; verify volume
+  debounce thành 1 poll; GetDeviceInfo không xếp trùng theo loa.
+- Trạng thái trung thực: loa bị discovery báo offline hoặc biến mất
+  khỏi tài khoản thì live playback/pending volume bị dọn, không còn
+  hiển thị "playing" giả từ dữ liệu push cũ.
+- Giữ nguyên domain `maika_ai`, entity ID, unique ID, config entry
+  và service. Test offline 99/99 PASS (thêm test_stability 7 test),
+  compile/JSON/JS syntax PASS. **PASS OFFLINE**; giọng nói thật,
+  reconnect/restart trên hệ thật vẫn **PENDING PHYSICAL TEST** —
+  chờ anh duyệt push + cài beta rồi nghiệm thu, không tự deploy.
+
 ## 0.7.1-alpha — Vá nhận câu nói thật (chưa push, chưa cài HA thật)
 
 - Bối cảnh thật 2026-12-18: panel LOA MAIKA 0.7.0-alpha chạy thật

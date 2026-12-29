@@ -35,7 +35,7 @@ class PanelTest(unittest.TestCase):
 
     def test_manifest_frontend_dependencies(self) -> None:
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.7.1-alpha")
+        self.assertEqual(manifest["version"], "0.8.0-beta.1")
         for dep in ("frontend", "http"):
             self.assertIn(dep, manifest["dependencies"])
 

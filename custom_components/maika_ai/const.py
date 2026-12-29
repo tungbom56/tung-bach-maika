@@ -9,7 +9,7 @@ project does not use. No credentials or device data are hardcoded.
 """
 
 DOMAIN = "maika_ai"
-VERSION = "0.7.1-alpha"
+VERSION = "0.8.0-beta.1"
 
 PLATFORMS: list[str] = [
     "media_player",
